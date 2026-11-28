@@ -160,9 +160,16 @@ async function until<T>(read: () => Promise<T | undefined> | T | undefined, ms =
   }
 }
 
+/**
+ * The pid in `file`, once the fake has written it. `writeFileSync` makes the file empty before it
+ * writes, so a read in between gets "": that is not a pid. `Number("")` is 0, and a check of pid 0
+ * asks about the test's own process group, which never goes away (a busy host widens the gap).
+ */
 async function readPid(file: string): Promise<number> {
-  const text = await until(() => readFile(file, 'utf8').catch(() => undefined));
-  return Number(text);
+  return until(async () => {
+    const pid = Number((await readFile(file, 'utf8').catch(() => '')).trim());
+    return Number.isInteger(pid) && pid > 0 ? pid : undefined;
+  });
 }
 
 const isAlive = (pid: number) => {
@@ -175,6 +182,7 @@ const isAlive = (pid: number) => {
 };
 
 async function expectGone(pid: number): Promise<void> {
+  expect(pid).toBeGreaterThan(0);
   await until(() => !isAlive(pid) || undefined, 6000);
   expect(isAlive(pid)).toBe(false);
 }
@@ -183,6 +191,8 @@ const pids: number[] = [];
 afterEach(() => {
   // Never leave a fake process behind when a test fails
   for (const pid of pids.splice(0)) {
+    // Never pid 0 or less: that is the test's own process group
+    if (!(pid > 0)) continue;
     try {
       process.kill(-pid, 'SIGKILL');
     } catch {
@@ -221,6 +231,17 @@ function begin(
   const has = (state: KiroLoginEvent['state']) => events.some((event) => event.state === state);
   return { events, finished, has };
 }
+
+describe('the pid helper of these tests', () => {
+  it('waits for the pid, not for the empty file that a write makes first', async () => {
+    const file = path.join(root, 'pid-race');
+    await writeFile(file, '');
+    const read = readPid(file);
+    await sleep(60);
+    await writeFile(file, '4242');
+    expect(await read).toBe(4242);
+  });
+});
 
 describe('kiro login', () => {
   it('runs login with the Builder ID arguments, and nothing else', async () => {

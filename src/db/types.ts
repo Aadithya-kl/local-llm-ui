@@ -65,6 +65,9 @@ export interface MessageParameters {
 /** Token usage of a reply; the same type that the server proxies send */
 export type { MessageUsage } from '../utils/usage';
 
+/** How a saved reply ended early */
+export type ReplyEnd = 'stopped' | 'failed';
+
 export interface Message {
   id: string;
   conversationId: string;
@@ -87,6 +90,11 @@ export interface Message {
    * because the request had no room for them (D-E). Not indexed, so no schema version.
    */
   filesNotResent?: number;
+  /**
+   * An assistant reply that did not end well: the user stopped it, or it failed after some
+   * output. It holds what arrived before that, and no usage. Not indexed, so no schema version.
+   */
+  endedAs?: ReplyEnd;
   /** Set when the user rates the message; absent until then */
   feedback?: MessageFeedback;
 }

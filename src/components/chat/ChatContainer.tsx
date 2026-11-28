@@ -509,12 +509,23 @@ const ChatContainer = ({
     -1
   );
 
+  // A failed reply that was saved with its output is a reply now (#134): its Regenerate redoes
+  // it, so the error line has no Retry
+  const lastReplySavedAsFailed =
+    messages.length > 0 &&
+    messages[messages.length - 1].role === 'assistant' &&
+    messages[messages.length - 1].endedAs === 'failed';
+
   return (
     <>
       {error && (
         <ChatErrorAlert
           error={error}
-          onRetry={selectedModel && externalConversationId ? () => void retryLast() : undefined}
+          onRetry={
+            selectedModel && externalConversationId && !lastReplySavedAsFailed
+              ? () => void retryLast()
+              : undefined
+          }
           onChangeModel={() => setPickerOpen(true)}
         />
       )}
@@ -588,6 +599,9 @@ const ChatContainer = ({
                           {message.role === 'assistant' && !!message.filesNotResent && (
                             <FilesNotResentNote count={message.filesNotResent} />
                           )}
+                          {message.role === 'assistant' && message.endedAs && (
+                            <ReplyEndedNote endedAs={message.endedAs} />
+                          )}
                           {message.role === 'assistant' && !isLoading && (
                             <MessageActions className="ml-0 compact:-mt-1">
                               <MessageAction
@@ -639,7 +653,8 @@ const ChatContainer = ({
                           )}
                           {message.role === 'assistant' &&
                             index === lastAssistantIndex &&
-                            wasInterrupted && <InterruptedIndicator />}
+                            wasInterrupted &&
+                            !message.endedAs && <InterruptedIndicator />}
                         </Fragment>
                       );
                     })}
@@ -976,6 +991,11 @@ const FilesNotResentNote = ({ count }: { count: number }) => (
       ? '1 earlier file was not sent again'
       : `${count} earlier files were not sent again`}
   </p>
+);
+
+/** Under a saved reply that did not end well (#134): words, the same after a reload */
+const ReplyEndedNote = ({ endedAs }: { endedAs: 'stopped' | 'failed' }) => (
+  <p className="text-xs text-muted-foreground">{endedAs === 'stopped' ? 'Stopped' : 'Failed'}</p>
 );
 
 /** Tokens, time and cost of one reply, after its action buttons */
