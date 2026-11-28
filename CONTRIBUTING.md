@@ -49,6 +49,10 @@ npm run lint
 npm run build
 ```
 
+### Agent instructions
+
+Coding agents read `AGENTS.md` at the root. It is the one copy of the project overview, commands, and conventions. `CLAUDE.md` only imports it, and `.kiro/steering/` keeps only rules for one Kiro scope.
+
 ### Project Structure
 
 ```
