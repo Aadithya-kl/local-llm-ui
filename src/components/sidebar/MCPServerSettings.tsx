@@ -279,7 +279,8 @@ function ArgsEditor({ args, onChange, helpId }: ArgsEditorProps) {
   };
 
   // An empty field says so once the cursor leaves it, so a new field is not flagged while you
-  // type in it
+  // type in it. Its line is there from the start and only hidden while it has focus: if the line
+  // came on blur, it would move the button under the pointer between mousedown and mouseup
   const [focused, setFocused] = useState<number | null>(null);
 
   return (
@@ -288,7 +289,8 @@ function ArgsEditor({ args, onChange, helpId }: ArgsEditorProps) {
         const quoteId = `${baseId}-${index}-quotes`;
         const emptyId = `${baseId}-${index}-empty`;
         const showQuoteWarning = hasOuterQuotes(arg);
-        const showEmpty = arg.trim() === '' && focused !== index;
+        const isEmpty = arg.trim() === '';
+        const showEmpty = isEmpty && focused !== index;
         return (
           <div key={index} className="space-y-1">
             <div className="flex items-center gap-2">
@@ -317,8 +319,12 @@ function ArgsEditor({ args, onChange, helpId }: ArgsEditorProps) {
                 <X className="h-3 w-3" aria-hidden="true" />
               </Button>
             </div>
-            {showEmpty && (
-              <p id={emptyId} className="text-xs text-destructive">
+            {isEmpty && (
+              <p
+                id={emptyId}
+                className={`text-xs text-destructive ${showEmpty ? '' : 'invisible'}`}
+                aria-hidden={!showEmpty || undefined}
+              >
                 {emptyArgumentError(index + 1)}
               </p>
             )}

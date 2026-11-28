@@ -414,9 +414,13 @@ describe('MCPServerSettings accessibility', () => {
       const field = screen.getByLabelText('Argument 2');
       expect(field).toHaveFocus();
       const second = 'Argument 2 is empty. Type a value or remove the field.';
-      expect(screen.queryByText(second)).not.toBeInTheDocument();
+      // The line is there but hidden, so a blur does not move the buttons below it
+      expect(screen.getByText(second)).toHaveClass('invisible');
+      expect(field).not.toHaveAttribute('aria-invalid');
+      expect(field).not.toHaveAccessibleDescription(expect.stringContaining(second));
       await user.tab();
-      expect(screen.getByText(second)).toBeVisible();
+      expect(screen.getByText(second)).not.toHaveClass('invisible');
+      expect(field).toHaveAttribute('aria-invalid', 'true');
       await user.type(field, 'pkg');
       expect(screen.queryByText(second)).not.toBeInTheDocument();
     });
