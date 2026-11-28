@@ -52,6 +52,12 @@ describe('checkableServers', () => {
     expect(checkableServers(toMap(a, b, c))).toEqual([a, b, c]);
   });
 
+  it('leaves out a server with an empty argument', () => {
+    const ok = stdio('ok');
+    const empty = stdio('empty', { args: ['', 'pkg'] } as Partial<MCPServerConfig>);
+    expect(checkableServers(toMap(empty, ok))).toEqual([ok]);
+  });
+
   it('leaves out a disabled server', () => {
     const on = stdio('on');
     const off = stdio('off', { enabled: false });

@@ -20,6 +20,21 @@ describe('validateMCPServerConfig', () => {
     );
   });
 
+  it('refuses an empty argument, which npx would take as the package to run', () => {
+    expect(validateMCPServerConfig(local(['', '@scope/pkg']))).toBe(
+      'Argument 1 is empty. Type a value or remove the field.'
+    );
+    expect(validateMCPServerConfig(local(['-y', ' ']))).toBe(
+      'Argument 2 is empty. Type a value or remove the field.'
+    );
+  });
+
+  it('names a refused character before an empty argument', () => {
+    expect(validateMCPServerConfig(local(['', 'a;b']))).toBe(
+      'Argument 2 contains characters that the app does not allow'
+    );
+  });
+
   it('takes plain arguments', () => {
     expect(validateMCPServerConfig(local(['-y', '@scope/pkg', '--port=3000']))).toBeNull();
   });

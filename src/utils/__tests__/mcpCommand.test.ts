@@ -6,7 +6,9 @@ import {
   COMMAND_SHAPE_ERROR,
   argumentError,
   classifyCommand,
+  emptyArgumentError,
   findDisallowedArgument,
+  findEmptyArgument,
 } from '../mcpCommand';
 
 describe('classifyCommand', () => {
@@ -70,5 +72,18 @@ describe('the argument check', () => {
 
   it('names the argument number and not the value', () => {
     expect(argumentError(2)).toBe('Argument 2 contains characters that the app does not allow');
+  });
+});
+
+describe('the empty argument check', () => {
+  it('gives the number of the first argument that is empty or only spaces', () => {
+    expect(findEmptyArgument(['-y', 'pkg'])).toBeNull();
+    expect(findEmptyArgument([])).toBeNull();
+    expect(findEmptyArgument(['', 'pkg'])).toBe(1);
+    expect(findEmptyArgument(['-y', '   ', ''])).toBe(2);
+  });
+
+  it('says which argument is empty and what to do', () => {
+    expect(emptyArgumentError(1)).toBe('Argument 1 is empty. Type a value or remove the field.');
   });
 });

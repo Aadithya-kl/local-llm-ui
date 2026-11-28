@@ -54,6 +54,7 @@ import {
   createDefaultStdioConfig,
   validateMCPServerConfig,
 } from '../../types/mcp';
+import { emptyArgumentError } from '../../utils/mcpCommand';
 import { hasOuterQuotes } from '../../utils/mcpFieldHints';
 import type { MCPImportScan } from '../../utils/mcpImport';
 import { MCPServerCheck } from './MCPServerCheck';
@@ -244,9 +245,14 @@ interface ArgsEditorProps {
   helpId: string;
 }
 
-// The first two fields show a real example; the others say which argument they are
+// The first two fields show an example, worded so that it does not look like a value; the
+// others say which argument they are
 const argPlaceholder = (index: number): string =>
-  index === 0 ? '-y' : index === 1 ? 'package-name' : `Argument ${index + 1}`;
+  index === 0
+    ? 'for example -y'
+    : index === 1
+      ? 'for example package-name'
+      : `Argument ${index + 1}`;
 
 function ArgsEditor({ args, onChange, helpId }: ArgsEditorProps) {
   const baseId = useId();
@@ -272,20 +278,32 @@ function ArgsEditor({ args, onChange, helpId }: ArgsEditorProps) {
     onChange(args.filter((_, i) => i !== index));
   };
 
+  // An empty field says so once the cursor leaves it, so a new field is not flagged while you
+  // type in it
+  const [focused, setFocused] = useState<number | null>(null);
+
   return (
     <div className="space-y-2">
       {args.map((arg, index) => {
         const quoteId = `${baseId}-${index}-quotes`;
+        const emptyId = `${baseId}-${index}-empty`;
         const showQuoteWarning = hasOuterQuotes(arg);
+        const showEmpty = arg.trim() === '' && focused !== index;
         return (
           <div key={index} className="space-y-1">
             <div className="flex items-center gap-2">
               <Input
                 ref={index === args.length - 1 ? lastArgRef : undefined}
                 aria-label={`Argument ${index + 1}`}
-                aria-describedby={describedBy(showQuoteWarning ? quoteId : undefined, helpId)}
+                aria-describedby={describedBy(
+                  showEmpty ? emptyId : showQuoteWarning ? quoteId : undefined,
+                  helpId
+                )}
+                aria-invalid={showEmpty || undefined}
                 value={arg}
                 onChange={(e) => updateArg(index, e.target.value)}
+                onFocus={() => setFocused(index)}
+                onBlur={() => setFocused((current) => (current === index ? null : current))}
                 placeholder={argPlaceholder(index)}
                 className="h-8 text-xs font-mono"
               />
@@ -299,6 +317,11 @@ function ArgsEditor({ args, onChange, helpId }: ArgsEditorProps) {
                 <X className="h-3 w-3" aria-hidden="true" />
               </Button>
             </div>
+            {showEmpty && (
+              <p id={emptyId} className="text-xs text-destructive">
+                {emptyArgumentError(index + 1)}
+              </p>
+            )}
             {showQuoteWarning && <QuoteWarning id={quoteId} />}
           </div>
         );
@@ -347,9 +370,12 @@ function ServerConfigForm({
       ? 'name'
       : validationError.startsWith('Command')
         ? 'command'
-        : validationError.includes('URL')
-          ? 'url'
-          : null;
+        : // An empty argument says so under its own field
+          / is empty\. /.test(validationError)
+          ? 'args'
+          : validationError.includes('URL')
+            ? 'url'
+            : null;
   // The error shows under its field; on a new server only after the user has left that field
   const fieldError: FieldErrorFor = (field) => {
     const message = errorField === field && (!isNew || touched[field]) ? validationError : null;
