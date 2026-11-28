@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-11-28
+
+PR numbers link to GitHub.
+
+Version 1.5.0 sends attached files to every provider that can read them and keeps them with the chat, imports MCP servers from other tools, lets a local MCP server be any program, and fixes the issues that a review of the code found.
+
+**Upgrade notes.**
+
+- The browser database moves to schema version 4. It adds the `attachments` table for the bytes of attached files. A chat from 1.4.0 opens with its messages. Keep this in mind before a downgrade to 1.4.0.
+- The API keys of Anthropic, OpenRouter, Groq, and Cerebras now live only in the preferences. The first time that the page loads, the app moves a key that is only in its old browser storage entry into the preferences, and removes the old entry.
+
 ### 2026-11
 
 #### Added
@@ -423,7 +434,8 @@ PR numbers link to GitHub.
 [#21]: https://github.com/praveenc/local-llm-ui/pull/21
 [#19]: https://github.com/praveenc/local-llm-ui/pull/19
 [#16]: https://github.com/praveenc/local-llm-ui/pull/16
-[Unreleased]: https://github.com/praveenc/local-llm-ui/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/praveenc/local-llm-ui/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/praveenc/local-llm-ui/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/praveenc/local-llm-ui/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/praveenc/local-llm-ui/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/praveenc/local-llm-ui/compare/v1.1.0...v1.2.0

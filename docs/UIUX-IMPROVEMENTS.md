@@ -1,6 +1,6 @@
 # UI and UX improvements
 
-Status: Plan 1 (items 1 to 14) and [Plan 2](#plan-2) (items 15 to 18) are done. Both ship in release 1.2.0. Items 19 to 21 are done and ship in release 1.3.0. In [Plan 3](#plan-3-mcp-servers), items 22 and 23 are done and ship in release 1.4.0. Item 24 is done in M3 ([#140](https://github.com/praveenc/local-llm-ui/pull/140)). Item 25 is done in M4 ([#145](https://github.com/praveenc/local-llm-ui/pull/145)). The decisions D14 to D19 are made. In [Plan 4](#plan-4-attached-files), item 26 is in review, with the decisions D-A to D-H. Last updated 2026-11-28. See [Progress](#progress) for the state of each item.
+Status: Plan 1 (items 1 to 14) and [Plan 2](#plan-2) (items 15 to 18) are done. Both ship in release 1.2.0. Items 19 to 21 are done and ship in release 1.3.0. In [Plan 3](#plan-3-mcp-servers), items 22 and 23 are done and ship in release 1.4.0. Items 24 and 25 are done and ship in release 1.5.0. The decisions D14 to D19 are made. In [Plan 4](#plan-4-attached-files), item 26 is done and ships in release 1.5.0, with the decisions D-A to D-H. Last updated 2026-11-28. See [Progress](#progress) for the state of each item.
 
 This document reviews the current chat UI and proposes changes, in order of impact. It also records the decisions made so far and the questions that are still open.
 
@@ -75,7 +75,7 @@ This document reviews the current chat UI and proposes changes, in order of impa
 | 23 | Clearer Add MCP server form | M2 `fix/mcp-server-form` ([#92](https://github.com/praveenc/local-llm-ui/pull/92)) | Done, merged ([#92](https://github.com/praveenc/local-llm-ui/pull/92)) |
 | 24 | Local servers that are standalone programs | M3 `feat/mcp-standalone-commands` ([#140](https://github.com/praveenc/local-llm-ui/pull/140)) | Done, merged ([#140](https://github.com/praveenc/local-llm-ui/pull/140)) |
 | 25 | Import MCP servers from other tools | M4 `feat/mcp-import` ([#145](https://github.com/praveenc/local-llm-ui/pull/145)) | Done, merged ([#145](https://github.com/praveenc/local-llm-ui/pull/145)) |
-| 26 | Attached files for every provider that can read them | A1 `feat/attachment-storage` ([#143](https://github.com/praveenc/local-llm-ui/pull/143)), A2 `feat/attachment-providers` ([#151](https://github.com/praveenc/local-llm-ui/pull/151)) | A1 done, merged ([#143](https://github.com/praveenc/local-llm-ui/pull/143)). A2 in review ([#151](https://github.com/praveenc/local-llm-ui/pull/151)) |
+| 26 | Attached files for every provider that can read them | A1 `feat/attachment-storage` ([#143](https://github.com/praveenc/local-llm-ui/pull/143)), A2 `feat/attachment-providers` ([#151](https://github.com/praveenc/local-llm-ui/pull/151)) | A1 done, merged ([#143](https://github.com/praveenc/local-llm-ui/pull/143)). A2 done, merged ([#151](https://github.com/praveenc/local-llm-ui/pull/151)) |
 
 ### Found during the work
 
