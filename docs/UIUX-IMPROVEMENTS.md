@@ -1,6 +1,6 @@
 # UI and UX improvements
 
-Status: Plan 1 (items 1 to 14) and [Plan 2](#plan-2) (items 15 to 18) are done. Both ship in release 1.2.0. Items 19 to 21 are done and ship in release 1.3.0. In [Plan 3](#plan-3-mcp-servers), items 22 and 23 are done and ship in release 1.4.0. Item 24 is in review in M3. Item 25 is planned. The decisions D14 to D19 are made. Last updated 2026-11-27. See [Progress](#progress) for the state of each item.
+Status: Plan 1 (items 1 to 14) and [Plan 2](#plan-2) (items 15 to 18) are done. Both ship in release 1.2.0. Items 19 to 21 are done and ship in release 1.3.0. In [Plan 3](#plan-3-mcp-servers), items 22 and 23 are done and ship in release 1.4.0. Items 24 and 25 are done and ship in release 1.5.0. The decisions D14 to D19 are made. In [Plan 4](#plan-4-attached-files), item 26 is done and ships in release 1.5.0, with the decisions D-A to D-H. Last updated 2026-11-28. See [Progress](#progress) for the state of each item.
 
 This document reviews the current chat UI and proposes changes, in order of impact. It also records the decisions made so far and the questions that are still open.
 
@@ -20,6 +20,7 @@ This document reviews the current chat UI and proposes changes, in order of impa
 - [Open questions](#open-questions)
 - [Plan 2](#plan-2)
 - [Plan 3: MCP servers](#plan-3-mcp-servers)
+- [Plan 4: Attached files](#plan-4-attached-files)
 
 ## Decisions
 
@@ -72,8 +73,9 @@ This document reviews the current chat UI and proposes changes, in order of impa
 | 21 | Totals of the whole chat in the context popover | `feat/chat-totals` ([#89](https://github.com/praveenc/local-llm-ui/pull/89)) | Done, merged ([#89](https://github.com/praveenc/local-llm-ui/pull/89)) |
 | 22 | MCP servers that fail say why, and recover | M1 `fix/mcp-npx-launch` ([#93](https://github.com/praveenc/local-llm-ui/pull/93), stacked on [#92](https://github.com/praveenc/local-llm-ui/pull/92)) | Done, merged ([#93](https://github.com/praveenc/local-llm-ui/pull/93)) |
 | 23 | Clearer Add MCP server form | M2 `fix/mcp-server-form` ([#92](https://github.com/praveenc/local-llm-ui/pull/92)) | Done, merged ([#92](https://github.com/praveenc/local-llm-ui/pull/92)) |
-| 24 | Local servers that are standalone programs | M3 `feat/mcp-standalone-commands` ([#140](https://github.com/praveenc/local-llm-ui/pull/140)) | In review ([#140](https://github.com/praveenc/local-llm-ui/pull/140)) |
-| 25 | Import MCP servers from other tools | M4 `feat/mcp-import` | Planned, waits on M3 |
+| 24 | Local servers that are standalone programs | M3 `feat/mcp-standalone-commands` ([#140](https://github.com/praveenc/local-llm-ui/pull/140)) | Done, merged ([#140](https://github.com/praveenc/local-llm-ui/pull/140)) |
+| 25 | Import MCP servers from other tools | M4 `feat/mcp-import` ([#145](https://github.com/praveenc/local-llm-ui/pull/145)) | Done, merged ([#145](https://github.com/praveenc/local-llm-ui/pull/145)) |
+| 26 | Attached files for every provider that can read them | A1 `feat/attachment-storage` ([#143](https://github.com/praveenc/local-llm-ui/pull/143)), A2 `feat/attachment-providers` ([#151](https://github.com/praveenc/local-llm-ui/pull/151)) | A1 done, merged ([#143](https://github.com/praveenc/local-llm-ui/pull/143)). A2 done, merged ([#151](https://github.com/praveenc/local-llm-ui/pull/151)) |
 
 ### Found during the work
 
@@ -83,6 +85,7 @@ This document reviews the current chat UI and proposes changes, in order of impa
 - **Sticky model badge (PR 2).** The badge covered the first line of the reply under it while you scroll. Fixed in PR 4: the badge is removed (D1).
 - **Tool calls were not stored (PR 3).** A reply kept its thinking and its answer, but not its searches or tool calls, so they were gone when the chat opened again. PR 3 stores each call with a compact result: up to 10 results for each search (title, link, and 400 characters of text), and the first 8,000 characters of other output.
 - **Failed tools looked like they ran forever (PR 3).** The proxies did not send the AI SDK `tool-error` part, so a failed tool kept its spinner. PR 3 sends it as a `toolResult` with an `error`, in all six AI SDK proxies.
+- **Chat input focus (after #160).** The card showed focus with a 1 px `primary/50` border (2.00 to 3.65:1 against the page) and a 4 px `primary/10` glow (1.14 to 1.23:1). It was below 3:1 in all four light variants and in Cosmic Night dark. The card now uses 2 px of solid `--ring` (`border-ring` plus `ring-1`): 3.47:1 in Rosé Pine Dawn to 10.44:1 in Cobaltz dark.
 - **Thinking time was not known.** The model sends no thinking duration. PR 3 estimates it in the browser: each wait that ends with a thinking chunk counts, from the time the request is sent.
 
 ## What the product needs
@@ -786,20 +789,32 @@ Evidence comes from `main` at `abb6c12`, `@ai-sdk/mcp` 2.0.91, two screenshots o
   - On the test host: Kiro `~/.kiro/settings/mcp.json` (16 servers), Pi `~/.pi/agent/mcp.json` (12), Claude Code `~/.claude.json` (6 in `mcpServers`), and Codex `~/.codex/config.toml` (5, in TOML). Many servers are in more than one file under the same name.
   - The JSON files use one shape: `mcpServers: { <name>: { command, args, env } }` for a local server, and `{ type: "http", url, headers }` or `{ url }` for a remote one. Kiro adds `disabled`, `autoApprove`, `timeout`, and `transport`. Pi adds `toolExposure` and `exposure`. Claude Code adds `type: "stdio"`.
   - One Kiro environment value uses `${…}`. The app passes values as text (item 23), so that value would not work as it is.
-  - The app keeps MCP servers in the browser (`preferences.ts:34`). Only the server can read files on the host.
+  - The app keeps MCP servers in the browser (`preferences.ts:34`, checked at M4: still `:34`). Only the server can read files on the host.
 - **Fix** (D17 (a), D18 (a), D19 (a)):
   - A new server file, `server/mcp-import.ts`, reads a fixed list of files in the user's home folder (D17). The browser never sends a path. The server reads at most 4 MB of each file and skips a file that it cannot read or parse.
   - `POST /api/mcp/import/scan` returns, for each file: the tool, the file as `~/…`, and each server with its name, transport, command, arguments, and the names of its environment variables and headers. It returns no environment values and no header values.
   - `POST /api/mcp/import/read` with the keys of the selected servers reads the files again and returns those servers in the app's own shape, with their values.
   - `src/utils/mcpImport.ts` maps one entry to `MCPServerConfig`, and has no DOM or Node imports. It drops the fields that the app does not use (`autoApprove`, `timeout`, `toolExposure`, `exposure`).
-  - The list groups the same server (name, command, and arguments) from several files into one row: "Found in Kiro and Pi". A server that the app already has (same command and arguments, or same URL) shows "Already added" and is not selected. A different server with a name that the app already uses gets the tool name after it, for example "slack (Pi)".
+  - The list groups the same server (the same command and arguments, or the same URL and transport) from several files into one row: "Found in Kiro and Pi". A server that the app already has (same command and arguments, or same URL) shows "Already added" and is not selected. A different server with a name that the app already uses gets the tool name after it, for example "slack (Pi)".
   - A server that the app cannot run shows the reason and has no checkbox: a relative command, an argument with shell characters, or a remote URL that SEC-03 blocks.
   - A value with `${…}` shows a note: "1 value uses ${…}. The app passes it as text. Type the real value after the import."
   - Imported servers are off (D18). You turn on the ones that you want.
   - In **Preferences → MCP Servers**, a line at the top says, for example, "12 servers in Kiro and Pi are not in this app" with **Import** and **Not now** (D19). The tab checks the files when it opens. **Not now** hides the line until a new server shows up in the files. **Import** opens the list in the tab, with a checkbox for each server, grouped by tool, and **Import N servers** and **Cancel**. The empty tab shows the same line in its box.
   - A new SEC entry: fixed files only, a read limit, values only for the servers that you select, and `POST` routes behind the same-origin guard.
   - README: a new part "Import servers from other tools" under "MCP servers".
-- **Trade-offs:** Imported values (API keys, tokens) are kept in the browser, as values that you type. The import reads files only when the tab opens and when you import. It does not follow changes in the other tools.
+- **Trade-offs:** Imported values (API keys, tokens) are kept in the browser, as values that you type. The import reads files only when the tab opens and when you import. It does not follow changes in the other tools. `read` returns the secrets of the files to the page of the app, for the servers that you select, so anyone who can open the app can call it (SEC-13, SEC-24). The "same server" compare uses masked values, so `--token A` and `--token B`, or two URLs that differ only in the query, count as one server.
+- **Done in M4:**
+  - `server/mcp-import.ts` (new): `importFiles` (`:55`) holds the fixed list of eight files in this order: Kiro, Pi, Claude Code, Cursor, Claude Desktop (a path for Linux and one for macOS), Gemini CLI, Devin Desktop, and Windsurf. Codex is not read. `readImportFile` (`:92`) follows links to regular files only, reads at most 4 MB (the buffer is the size of the file plus one byte, so a file that grew is caught), opens with `O_NONBLOCK`, and parses with strict `JSON.parse`. A file that does not parse gives "could not read", and a file over 4 MB gives "too large". Only the file's own `mcpServers` is read, so the `projects` key of `~/.claude.json` is ignored. `adapt` (`:177`) maps one entry: a bare `url` is HTTP, `type` or `transport` `sse` is SSE, Gemini `url` is SSE and `httpUrl` is HTTP, and Devin and Windsurf `serverUrl` is a URL. It drops the fields that the app does not use and ignores `disabled: true`. Names go through `Object.hasOwn` and `isSafeServerName`.
+  - `scan()` returns, for each file: the tool, the file as `~/…`, a status, and each server with its name, transport, command, masked arguments, the names of environment variables and headers, the URL without query, fragment, and user info, a count of `${…}` values, and the reason that it cannot run. A command and a path argument in the home folder are written as `~/…`. The key of a server is the tool, a revision (16 hex characters of the SHA-256 of the view), and the name. `read(keys)` reads the files again and returns the selected servers with their values and `enabled: false`. It skips a server that is gone, that changed, or that cannot run, with a reason.
+  - `server/mcp-import-proxy.ts` (new): `POST /api/mcp/import/scan` (body 1 KB) and `POST /api/mcp/import/read` (body 16 KB, `{ keys }`, 1 to 100 keys of at most 300 characters). Another method gets 405, another `/api/mcp/*` path gets 404, a body over the limit gets 413, bad keys get 400. The plugin sits after `apiGuardPlugin` in `vite.config.ts` and has no `enforce`. Both routes are in the cross-site list of `server/__tests__/api-guard.test.ts`.
+  - `src/utils/mcpImport.ts` (new, no DOM and no Node imports): `maskArguments` (`:268`) masks the value after a flag with `key`, `token`, `secret`, or `password` in its name, the value of `-e` and `--env`, the value of `--header` and `-H`, and the query, fragment, and user info of any `scheme://` URL, also after `--flag=` (`stripUrlsIn`, `:228`). `cannotRunReason` (`:329`) uses `classifyCommand` and `findDisallowedArgument` from `src/utils/mcpCommand.ts`, `${…}` or `$VAR` in the command or an argument, and a URL that does not parse. The server adds the SEC-03 rule with `validateUrlSecurity` (now exported from `server/mcp-manager.ts`). `buildImportRows` (`:457`) groups the same server across tools (the first tool in the list wins), marks "Already added" against the app's servers (a server that is off counts), and gives a name that clashes with a sanitized name the tool in brackets, for example `my_server (Kiro)`. `sanitizeServerName` moved to `src/utils/mcpCommand.ts` (`:70`), and `server/mcp-manager.ts` uses it.
+  - The tab (`src/components/sidebar/MCPServerImport.tsx`, new): one scan when the tab opens, and nothing shows while it runs or when it fails. The line says "N servers in Kiro and Pi are not in this app" with **Import** and **Not now**, above the servers, or inside the box of the empty tab. **Import** opens the list in the tab, grouped by tool, with a checkbox for each server that can be imported, **Select all**, **Cancel**, and **Import N servers**. A row says "Found in Kiro and Pi", "Already added" (no checkbox), "Cannot run: reason" (no checkbox), or the `${…}` note. The list scrolls (`max-h-80`). After the import, a status text says "Imported N servers. They are off: turn on the ones that you want." and names each server that was skipped. **Cancel** is off while the read runs, and a read that ends after the panel closed adds nothing.
+  - **Not now** stores `shortHash` (`:143`, FNV-1a, 16 hex characters) of the "same server" key of each importable row in `preferences.mcpImportDismissed` (`preferences.ts:48`, default `[]`; old preferences load with `[]`), so the preferences never hold key text. The line shows again when an importable row has a hash that the list does not have, and then it counts and names only these new rows (`newImportRows` `:545`, `importLineText` `:562`). **Import** still lists all servers. `PreferencesDialog.tsx` passes the field to `MCPServerSettings`.
+  - `homeHash` in the scan lets the browser write the paths of the app's own servers as `~/…` (`homeFormByHash`, `:156`), so that a server that the app has with a full path is "Already added". The scan has no host path, and no `homeHash` when the home folder is `/`.
+  - `src/types/mcp.ts:129` (`validateMCPServerConfig`) also runs `findDisallowedArgument` on arguments: "Argument N contains characters that the app does not allow" (REVIEW-M3 finding 6). Env value fields are password fields (`MCPServerSettings.tsx:660`).
+  - The import buttons are 32 px high, and 44 px on a touch screen of any width (`pointer-coarse:h-11`, `MCPServerImport.tsx:37`). Before, they were 44 px only below the `sm` width, so a tablet got 32 px. Checkbox rows are at least 44 px high, and the whole row is the label.
+  - SECURITY-LEARNINGS: SEC-24 and an Audit History row. README: "Import servers from other tools" under "MCP servers", and the Features list. CLAUDE.md: the two routes, `src/utils/mcpImport.ts`, and `mcpImportDismissed`.
+  - Tests: fixture home folders for every tool (a file over 4 MB, a file that does not parse, a link to a folder, `__proto__` names), the JSON text of the scan never holds a secret, `read` returns values only for the selected keys and skips a changed one, route tests (405, 413, 400), the mapping, the grouping, "Already added", the name clash, and the UI. With the real dev server on a fixture home folder, in headless Chromium (light and dark, 1440, 1024, and 390 px): the line, the list, **Select all**, the import (all servers off), **Check** on an imported server, **Not now** after a reload, no sideways scroll, and the focus rings.
 
 ### Decisions for Plan 3
 
@@ -856,7 +871,7 @@ Decided: (a).
 ### Found during the planning
 
 - **The SEC-11 error shows secrets.** `mcp-manager.ts:205` puts the first 200 characters of the config in the error, with its environment values and headers. The status route returns it, and the server log prints it. Fixed in M1.
-- **Environment values are plain text.** Header values are password fields (`MCPServerSettings.tsx`, `valueType="password"`), but environment values are not (`:571` to `:577`). Environment variables often hold API keys. Not in the plan.
+- **Environment values are plain text.** Header values are password fields (`MCPServerSettings.tsx`, `valueType="password"`), but environment values are not (`:571` to `:577`). Environment variables often hold API keys. Fixed in M4: env value fields are password fields too (`:660`), because an import fills them with values from other tools.
 - **A server in the popover shows no output.** The popover shows `server.error` only (`MCPToolsIndicator.tsx:207`). With item 22 the error has the last lines of output, so no new UI is necessary.
 - **Security errors echo values (M1 review).** `Argument contains shell metacharacters: '<arg>'` and `Invalid URL: '<url>'` (`mcp-manager.ts`, SEC-01 and SEC-03) show the value, which can hold a token. The status route returns them. M3 changes these checks, so M3 shows the argument number and the URL without its query and user info. Fixed in M3.
 - **A wrapper that does not pass SIGTERM on (M1 review).** The SDK spawns with no process group, so the app signals only its direct child. `npx` passes SIGTERM on, and no process stays. A wrapper that does not pass it on leaves the server running. A test records this. A process-group kill needs an own spawn; it is not in the plan.
@@ -880,3 +895,42 @@ Tests:
 - M2: component tests for the empty name, the focus, the help text, and the quote warning. Screenshots of the form in light and dark mode at 1440, 1024, and 390 px.
 - M3: tests for a name on `PATH`, a full path, `~/`, a relative path, a missing file, a folder, and a file that is not executable. With the real dev server: a standalone server program by name and by full path.
 - M4: tests of the mapping and the grouping with fixture files in a temporary home folder. Screenshots use the fixture home folder, so that no real server names show in the PR.
+
+## Plan 4: Attached files
+
+Plan 4 makes attached files work for every provider that can read them. It comes from the issues #100, #101, and #102, which an audit of `main` at `6fba0e7` confirmed. The audit read the provider packages in `node_modules` and the AWS Converse and OpenRouter documentation.
+
+### 26. Attached files for every provider that can read them
+
+- **Categories:** Core flows. **Effort:** L.
+- **Problem:**
+  - The chat input offered files to every provider except Kiro, but only the Amazon Bedrock proxy read them. The other proxies dropped the files with no message (#100).
+  - The app kept only the file names, so the files were gone after a reload, and **Regenerate** and **Send to Fork** sent the message without them (#102).
+  - The transcript did not show the files (#101).
+- **Bedrock bugs found in the audit:**
+  - Every document reached the model as `document-1`, `document-2`.
+  - SVG, HEIC, BMP, and TIFF images went to Bedrock as text documents.
+  - The chat input allowed 20 files of 4.5 MB each. Bedrock allows 5 documents and 20 images for each message, and the server body limit is 10 MB.
+  - An only-files send stored the made-up text "Please analyze the attached file(s)." as the user's message.
+- **Done in A1** ([#143](https://github.com/praveenc/local-llm-ui/pull/143)): D-C, D-D, D-E, D-G, and the storage part of D-H. The Dexie table `attachments` (schema version 4), the files in the transcript, the files sent again on later turns within the request budget, and **File not kept** when the bytes are missing.
+- **Done in A2** (`feat/attachment-providers`): D-A, D-B, the rest of D-H, and the Bedrock bugs.
+  - `src/utils/attachments.ts`: the file kinds, the provider table, the limits, and the reasons in words, for the browser and the server.
+  - `server/model-messages.ts`: the messages for each provider, text files as `<file name="…">` blocks, and a `400` before the stream for a kind that the provider cannot take.
+  - `readChatRequest` checks each file: the name, the format, the base64, the size, and the limits of each message.
+  - The model lists keep `vision` (Ollama, LM Studio, OpenRouter), and each model gets `accepts`.
+  - The chat input refuses a file with the reason, blocks the send after a model change, and shows **Add photos or files** only for a model that reads files.
+  - **Regenerate** and **Retry** check the send before they remove the reply.
+  - OpenRouter always gets a `file-parser` plugin for a PDF, so it never runs its paid OCR.
+
+#### Decisions for Plan 4
+
+| # | Question | Decision |
+|---|---|---|
+| D-A | Which providers get which files | (c) Bedrock: all types. Anthropic: images and PDF. OpenRouter: PDF, and images for models whose list says `image`. Ollama and LM Studio: images for models whose list reports vision. Text and code files go into the message text for all these providers and for Groq and Cerebras. Mantle and Kiro: no files. |
+| D-B | What happens with a file that the model cannot read | The chat input refuses it when you add it, with the reason in words. **Add photos or files** is hidden only when the model takes no type. A change to a model that cannot read the files in the chat input blocks the send and names the files. |
+| D-C | Where the bytes are kept | (a) A Dexie table `attachments` (schema version 4). The message keeps the metadata only. |
+| D-D | How the transcript shows files | (b) An image thumbnail, or a chip with the name, the type, and the size. **File not kept** when the bytes are missing. |
+| D-E | Earlier files on later turns | (c) Sent again while the request stays under the body limit. After that, the oldest go as a text line, and a line under the reply says so. |
+| D-F | Kiro | (a) No files for now. Kiro keeps its own history, so it needs its own design. |
+| D-G | Regenerate, retry, and fork | They keep the files. |
+| D-H | Limits | 4.5 MB a file. 20 images, 5 other files, and 7.5 MB for each message. Images are png, jpeg, gif, and webp only. 500 MB for all stored files. |

@@ -7,6 +7,9 @@ import ChatContainer from '../ChatContainer';
 
 const chatMessages = vi.hoisted(() => ({ current: [] as unknown[] }));
 const chatOptions = vi.hoisted(() => ({ current: {} as { enableWebSearch?: boolean } }));
+const chatState = vi.hoisted(() => ({
+  current: {} as { error?: string; wasInterrupted?: boolean },
+}));
 
 vi.mock('../../../hooks/useBedrockChat', () => ({
   useBedrockChat: (options: { enableWebSearch?: boolean }) => {
@@ -14,8 +17,8 @@ vi.mock('../../../hooks/useBedrockChat', () => ({
     return {
       messages: chatMessages.current,
       status: 'ready',
-      error: null,
-      wasInterrupted: false,
+      error: chatState.current.error ?? null,
+      wasInterrupted: chatState.current.wasInterrupted ?? false,
       sendMessage: vi.fn(),
       regenerate: vi.fn(),
       retryLast: vi.fn(),
@@ -46,6 +49,7 @@ const renderChat = (props: Partial<React.ComponentProps<typeof ChatContainer>> =
 
 afterEach(() => {
   chatMessages.current = [];
+  chatState.current = {};
 });
 
 describe('ChatContainer', () => {
@@ -366,5 +370,96 @@ describe('ChatContainer attached files (#101)', () => {
     ];
     renderChat();
     expect(screen.getByText('2 earlier files were not sent again')).toBeInTheDocument();
+  });
+
+  describe('a reply that ended early (#134)', () => {
+    const bedrock = {
+      id: 'anthropic.claude',
+      name: 'Claude',
+      provider: 'bedrock' as const,
+      providerName: 'Amazon Bedrock',
+    };
+    const reply = (endedAs?: 'stopped' | 'failed') => ({
+      id: 'a1',
+      role: 'assistant',
+      parts: [{ type: 'text', text: 'half an answer' }],
+      model: { provider: 'bedrock', id: bedrock.id },
+      ...(endedAs && { endedAs }),
+    });
+    const question = { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'question' }] };
+
+    it('says "Stopped" under a stopped reply, once', () => {
+      chatMessages.current = [question, reply('stopped')];
+      chatState.current = { wasInterrupted: true };
+      renderChat({ selectedModel: bedrock, conversationId: 'conv-1' });
+      expect(screen.getByText('Stopped')).toBeInTheDocument();
+      // The older note of the store does not show as well
+      expect(screen.queryByText('Response stopped')).not.toBeInTheDocument();
+    });
+
+    it('says "Failed" under a failed reply, and offers Regenerate, not Retry', () => {
+      chatMessages.current = [question, reply('failed')];
+      chatState.current = { error: 'network error' };
+      renderChat({ selectedModel: bedrock, conversationId: 'conv-1' });
+      expect(screen.getByText('Failed')).toBeInTheDocument();
+      expect(screen.getByText('network error')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Regenerate' })).toBeInTheDocument();
+    });
+
+    it('keeps Retry for a failure that saved no reply', () => {
+      chatMessages.current = [question];
+      chatState.current = { error: 'network error' };
+      renderChat({ selectedModel: bedrock, conversationId: 'conv-1' });
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+      expect(screen.queryByText('Failed')).not.toBeInTheDocument();
+    });
+
+    it('has no mark under a reply that ended well', () => {
+      chatMessages.current = [question, reply()];
+      renderChat({ selectedModel: bedrock, conversationId: 'conv-1' });
+      expect(screen.queryByText('Stopped')).not.toBeInTheDocument();
+      expect(screen.queryByText('Failed')).not.toBeInTheDocument();
+    });
+  });
+});
+
+describe('ChatContainer toolbar in a narrow chat input (#147)', () => {
+  const model = {
+    id: 'global.anthropic.claude-haiku-5-5',
+    name: 'Global Anthropic Claude Haiku 5.5',
+    provider: 'bedrock' as const,
+    providerName: 'Amazon Bedrock',
+  };
+  const footerOf = () => {
+    const footer = screen.getByRole('button', { name: 'Submit' }).parentElement;
+    if (!footer) throw new Error('no footer');
+    return footer;
+  };
+
+  it('keeps one row: the footer does not wrap and the left group can shrink', () => {
+    renderChat({ selectedModel: model });
+    const footer = footerOf();
+    expect(footer).not.toHaveClass('flex-wrap');
+    expect(footer).not.toHaveClass('@max-md:flex-wrap');
+    expect(footer).not.toHaveAttribute('data-crowded');
+    const left = screen.getByRole('button', { name: /Claude Haiku 5\.5/ }).parentElement;
+    expect(left).toHaveClass('min-w-0', 'shrink');
+    expect(left).not.toHaveClass('flex-wrap');
+  });
+
+  it('with more controls, puts the right group on a second row and keeps send on the first', () => {
+    renderChat({
+      selectedModel: model,
+      webSearch: { available: true, on: false, send: false },
+      onToggleWebSearch: vi.fn(),
+    });
+    const footer = footerOf();
+    expect(footer).toHaveAttribute('data-crowded', 'true');
+    expect(footer).toHaveClass('@max-md:flex-wrap');
+    const submit = screen.getByRole('button', { name: 'Submit' });
+    expect(submit).toHaveClass('@max-md:order-1', '@max-md:ml-auto');
+    const right = screen.getByRole('button', { name: 'MCP tools' }).closest('div.ml-auto');
+    expect(right).toHaveClass('@max-md:order-2', '@max-md:basis-full');
   });
 });

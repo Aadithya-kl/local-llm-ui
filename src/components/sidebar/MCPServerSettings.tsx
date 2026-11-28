@@ -39,6 +39,7 @@ import {
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 
+import { scanMCPImport } from '../../services/mcpImport';
 import type {
   MCPHTTPConfig,
   MCPSSEConfig,
@@ -53,8 +54,11 @@ import {
   createDefaultStdioConfig,
   validateMCPServerConfig,
 } from '../../types/mcp';
+import { emptyArgumentError } from '../../utils/mcpCommand';
 import { hasOuterQuotes } from '../../utils/mcpFieldHints';
+import type { MCPImportScan } from '../../utils/mcpImport';
 import { MCPServerCheck } from './MCPServerCheck';
+import { MCPServerImport } from './MCPServerImport';
 
 // ─── Quote warning ────────────────────────────────────────────────────────────
 
@@ -241,9 +245,14 @@ interface ArgsEditorProps {
   helpId: string;
 }
 
-// The first two fields show a real example; the others say which argument they are
+// The first two fields show an example, worded so that it does not look like a value; the
+// others say which argument they are
 const argPlaceholder = (index: number): string =>
-  index === 0 ? '-y' : index === 1 ? 'package-name' : `Argument ${index + 1}`;
+  index === 0
+    ? 'for example -y'
+    : index === 1
+      ? 'for example package-name'
+      : `Argument ${index + 1}`;
 
 function ArgsEditor({ args, onChange, helpId }: ArgsEditorProps) {
   const baseId = useId();
@@ -269,20 +278,34 @@ function ArgsEditor({ args, onChange, helpId }: ArgsEditorProps) {
     onChange(args.filter((_, i) => i !== index));
   };
 
+  // An empty field says so once the cursor leaves it, so a new field is not flagged while you
+  // type in it. Its line is there from the start and only hidden while it has focus: if the line
+  // came on blur, it would move the button under the pointer between mousedown and mouseup
+  const [focused, setFocused] = useState<number | null>(null);
+
   return (
     <div className="space-y-2">
       {args.map((arg, index) => {
         const quoteId = `${baseId}-${index}-quotes`;
+        const emptyId = `${baseId}-${index}-empty`;
         const showQuoteWarning = hasOuterQuotes(arg);
+        const isEmpty = arg.trim() === '';
+        const showEmpty = isEmpty && focused !== index;
         return (
           <div key={index} className="space-y-1">
             <div className="flex items-center gap-2">
               <Input
                 ref={index === args.length - 1 ? lastArgRef : undefined}
                 aria-label={`Argument ${index + 1}`}
-                aria-describedby={describedBy(showQuoteWarning ? quoteId : undefined, helpId)}
+                aria-describedby={describedBy(
+                  showEmpty ? emptyId : showQuoteWarning ? quoteId : undefined,
+                  helpId
+                )}
+                aria-invalid={showEmpty || undefined}
                 value={arg}
                 onChange={(e) => updateArg(index, e.target.value)}
+                onFocus={() => setFocused(index)}
+                onBlur={() => setFocused((current) => (current === index ? null : current))}
                 placeholder={argPlaceholder(index)}
                 className="h-8 text-xs font-mono"
               />
@@ -296,6 +319,15 @@ function ArgsEditor({ args, onChange, helpId }: ArgsEditorProps) {
                 <X className="h-3 w-3" aria-hidden="true" />
               </Button>
             </div>
+            {isEmpty && (
+              <p
+                id={emptyId}
+                className={`text-xs text-destructive ${showEmpty ? '' : 'invisible'}`}
+                aria-hidden={!showEmpty || undefined}
+              >
+                {emptyArgumentError(index + 1)}
+              </p>
+            )}
             {showQuoteWarning && <QuoteWarning id={quoteId} />}
           </div>
         );
@@ -344,9 +376,12 @@ function ServerConfigForm({
       ? 'name'
       : validationError.startsWith('Command')
         ? 'command'
-        : validationError.includes('URL')
-          ? 'url'
-          : null;
+        : // An empty argument says so under its own field
+          / is empty\. /.test(validationError)
+          ? 'args'
+          : validationError.includes('URL')
+            ? 'url'
+            : null;
   // The error shows under its field; on a new server only after the user has left that field
   const fieldError: FieldErrorFor = (field) => {
     const message = errorField === field && (!isNew || touched[field]) ? validationError : null;
@@ -654,6 +689,7 @@ function StdioFields({
           onChange={(env) => onChange({ ...config, env })}
           keyPlaceholder="NAME"
           valuePlaceholder="value"
+          valueType="password"
           helpId={envHelpId}
           warnQuotes
         />
@@ -723,10 +759,56 @@ function RemoteFields({
 interface MCPServerSettingsProps {
   servers: MCPServersMap;
   onChange: (servers: MCPServersMap) => void;
+  /** Short hashes of the "same server" keys that **Not now** of the import stored (item 25) */
+  importDismissed?: readonly string[];
+  onImportDismissedChange?: (keys: string[]) => void;
 }
 
-export function MCPServerSettings({ servers, onChange }: MCPServerSettingsProps) {
+let warnedScanFailed = false;
+
+/**
+ * One scan of the other tools' files each time the tab opens. Nothing while it runs; on an
+ * error nothing either (logged once).
+ */
+function useImportScan(): MCPImportScan | null {
+  const [scan, setScan] = useState<MCPImportScan | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    scanMCPImport(controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setScan(result);
+      })
+      .catch(() => {
+        if (controller.signal.aborted || warnedScanFailed) return;
+        warnedScanFailed = true;
+        console.warn('[MCP import] The check of the other tools failed');
+      });
+    return () => controller.abort();
+  }, []);
+  return scan;
+}
+
+export function MCPServerSettings({
+  servers,
+  onChange,
+  importDismissed,
+  onImportDismissedChange,
+}: MCPServerSettingsProps) {
   const serverList = Object.values(servers);
+  const importScan = useImportScan();
+  // Old preferences can hold anything here
+  const dismissed = Array.isArray(importDismissed) ? importDismissed : [];
+  const importPanel = importScan && (
+    <MCPServerImport
+      scan={importScan}
+      servers={servers}
+      dismissed={dismissed}
+      onDismiss={(keys) => onImportDismissedChange?.(keys)}
+      onImport={(configs) =>
+        onChange({ ...servers, ...Object.fromEntries(configs.map((c) => [c.id, c])) })
+      }
+    />
+  );
   // Servers added while this tab is open have not been filled in yet
   const [addedIds, setAddedIds] = useState<string[]>([]);
   const enabledCount = serverList.filter((s) => s.enabled).length;
@@ -801,14 +883,18 @@ export function MCPServerSettings({ servers, onChange }: MCPServerSettingsProps)
         )}
       </div>
 
+      {serverList.length > 0 && importPanel}
+
       {serverList.length === 0 ? (
         <div className="border border-dashed rounded-lg p-6 text-center">
+          {importPanel && <div className="mb-4 empty:hidden">{importPanel}</div>}
           <Pencil className="h-8 w-8 mx-auto text-muted-foreground/50 mb-2" />
           <p className="text-sm text-muted-foreground">No MCP servers configured</p>
           <p className="text-xs text-muted-foreground mt-1">
             Add a local (stdio) or remote (HTTP/SSE) MCP server to extend your AI with custom tools.
           </p>
-          <div className="flex gap-2 justify-center mt-3">
+          {/* The buttons wrap when the box is narrow, so they stay inside its padding (#150) */}
+          <div className="flex flex-wrap gap-2 justify-center mt-3">
             <Button
               variant="outline"
               size="sm"

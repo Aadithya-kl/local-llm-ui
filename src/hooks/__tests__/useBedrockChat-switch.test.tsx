@@ -97,7 +97,7 @@ describe('useBedrockChat with the real database', () => {
     expect(result.current.messages).toEqual([]);
   });
 
-  it('does not say "Feedback saved" for a stopped reply that has no row', async () => {
+  it('does not say "Feedback saved" for a reply that has no row', async () => {
     const a = await chatWith('question in a', 'answer in a');
     let signal!: AbortSignal;
     let sent = false;
@@ -144,6 +144,8 @@ describe('useBedrockChat with the real database', () => {
 
     const shown = result.current.messages.at(-1)!;
     expect(shown.role).toBe('assistant');
+    // The stopped reply is saved now (#134); a row that is gone stands for a reply with no row
+    await db.messages.delete(shown.id);
     expect(await db.messages.get(shown.id)).toBeUndefined();
     await act(async () => {
       await result.current.rateMessage(shown.id, 'helpful');

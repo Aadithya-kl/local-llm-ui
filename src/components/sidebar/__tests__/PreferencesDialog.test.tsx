@@ -1113,3 +1113,25 @@ describe('PreferencesDialog MCP check', () => {
     }
   });
 });
+
+describe('PreferencesDialog tabs at 390 px (#148)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    kiro.status = { state: 'not-installed' };
+  });
+
+  it('uses two columns below sm and four from sm, with 44 px tabs on touch', () => {
+    renderDialog({});
+    const list = screen.getByRole('tablist');
+    expect(list).toHaveClass('grid-cols-2', 'h-auto', 'sm:grid-cols-4', 'sm:pointer-fine:h-9');
+    expect(list).not.toHaveClass('grid-cols-4');
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.textContent)).toEqual([
+      'Providers',
+      'Web Search',
+      'MCP Servers',
+      'Display',
+    ]);
+    tabs.forEach((tab) => expect(tab).toHaveClass('pointer-coarse:min-h-11'));
+  });
+});

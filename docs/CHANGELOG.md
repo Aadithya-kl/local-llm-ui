@@ -9,10 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 2026-11
 
+#### Fixed
+
+- The keyboard focus ring of buttons, inputs, text areas, selects, and the color theme picker is now solid. Before, it was drawn at half opacity, and in most themes it was below the 3:1 contrast that a focus indicator needs ([#160])
+- The chat input shows focus with a 2 px solid line in the theme's focus color. Before, it had a border at half opacity and a faint outer glow, below the 3:1 contrast that a focus indicator needs in all light themes and in Cosmic Night dark ([#161])
+
+## [1.5.0] - 2026-11-28
+
+PR numbers link to GitHub.
+
+Version 1.5.0 sends attached files to every provider that can read them and keeps them with the chat, imports MCP servers from other tools, lets a local MCP server be any program, and fixes the issues that a review of the code found.
+
+**Upgrade notes.**
+
+- The browser database moves to schema version 4. It adds the `attachments` table for the bytes of attached files. A chat from 1.4.0 opens with its messages. Keep this in mind before a downgrade to 1.4.0.
+- The API keys of Anthropic, OpenRouter, Groq, and Cerebras now live only in the preferences. The first time that the page loads, the app moves a key that is only in its old browser storage entry into the preferences, and removes the old entry.
+
+### 2026-11
+
 #### Added
 
+- Attached files now go to every provider that can read them. Anthropic reads images and PDFs. OpenRouter reads PDFs, and images on models that read images. Ollama and LM Studio read images on models that read images. Groq and Cerebras read text files. Text and code files, for example `.md`, `.csv`, `.json`, or source code, go to all these providers as text in the message. Bedrock Mantle and Kiro take no files. Before, only Amazon Bedrock got the files, and the other providers dropped them with no message (#100) ([#151])
+- The chat input refuses a file that the selected model cannot read, or that goes over a limit, and says why, for example "Groq models read text files only. report.pdf is a PDF.". The limits for each message are 4.5 MB a file, 20 images, 5 other files, and 7.5 MB in total. When you change to a model that cannot read the files in the chat input, the send button is off, and a line names the files. **Add photos or files** shows only for a model that reads files ([#151])
 - Attached files stay with the chat. The app keeps each file in your browser, so the file is still there after a reload, and the model gets it again on later turns, after **Regenerate**, and in a fork from **Send to Fork**. When the files are too large to send again in one request, the app sends the oldest ones as a line with their name, and a line under the reply says, for example, **1 earlier file was not sent again**. The app keeps at most 500 MB of data. When it cannot keep a file, it saves the message without that file, and the file says **File not kept**. Before, the app kept only the file names, so the files were gone after a reload, and **Regenerate** and **Send to Fork** sent the message without them (#102) ([#143])
 - Your message shows its files above the text. An image shows as a thumbnail that opens full size in a new tab. Each other file shows its name, its type, and its size. Before, the transcript did not show the files (#101) ([#143])
+- **Import** for MCP servers: **Preferences → MCP Servers** reads the MCP config files of Kiro, Pi, Claude Code, Cursor, Claude Desktop, Gemini CLI, Devin Desktop, and Windsurf. When the files have servers that the app does not have, the tab shows a line, for example "3 servers in Kiro and Pi are not in this app", with **Import** and **Not now**. **Import** lists the servers by tool, with **Select all** and **Import N servers**. A server that two tools have shows once, with "Found in Kiro and Pi". A server that the app has shows **Already added**. A server that the app cannot start shows **Cannot run** and the reason. A row with `${…}` in an environment value, a URL, or a header has a note that says to type the real value after the import. The app adds the servers off. **Not now** hides the line until a new server shows up in the files, and then the line counts only the new servers. The app reads only these files, and the list shows no secret value: the app sends the values of a server to the browser only when you import it ([#145])
 
 #### Changed
 
@@ -21,14 +42,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The **Anthropic** group of the model picker now shows the models that your key can use, with Anthropic's names, for example **Claude Opus 5.5**. The app gets the list from the Anthropic Models API through `GET /api/aisdk/models?provider=anthropic`. If the list does not load, the picker shows Claude Fable 5.2, Claude Opus 5.5, Claude Sonnet 5.5, and Claude Haiku 5.5. Before, the app showed a fixed list of older models, for example Claude Sonnet 4.5 (#107) ([#139])
 - Each model list call of `/api/aisdk/models` (Anthropic, Groq, and Cerebras) stops after 10 seconds, and its error text is at most 500 characters, with no API key in it ([#139])
 - A local MCP server can now start any program. In **Command**, type a program name that is on `PATH`, for example `github-mcp-server`, or a full path that starts with `/` or `~/`. Before, only `node`, `npx`, `python`, `python3`, `uv`, `uvx`, `docker`, `deno`, `bun`, and `bunx` could start, and a path was refused. A relative path such as `./server` or `bin/server` is still refused, with "Use a program name or a full path that starts with / or ~/". The placeholder and the help text of the field say what to type. A name that the app cannot find says "Command not found: x", and a path that does not go to a program says "x is not a program" ([#140])
+- The value fields of **Environment Variables** in **Preferences → MCP Servers** are now password fields, as the header values already were. Before, the values of environment variables, for example an API key, showed as text ([#145])
+- The form of **Preferences → MCP Servers** now also refuses an argument with shell characters, for example `;` or `|`, and says "Argument 2 contains characters that the app does not allow". Before, the form accepted it, and the server refused it later, when the app started the server ([#145])
 
 #### Removed
 
+- The Kiro agents (`.kiro/agents/`) and Kiro hooks (`.kiro/hooks/`), and `skills-lock.json`, which pinned the `ai-elements` skill for the agents. `.kiro/` keeps only the steering files in `.kiro/steering/`. `.agents/` is now in `.gitignore`, as `.claude/` and `.pi/` are ([#154])
+- The agent folders of Claude Code (`.claude/`) and Pi (`.pi/`). They held old copies of the agents in `.kiro/agents/`, with model ids that no longer exist. Both folders are now in `.gitignore`, so the local settings of these tools stay out of Git ([#152])
 - UI code that the app does not use: the `MessageBranch` parts and `MessageToolbar` of the message component, `ModelSelectorDialog`, `ModelSelectorShortcut`, and `ModelSelectorLogoGroup` of the model picker, `PromptInputSpeechButton` with its speech code and `PromptInputCommandSeparator` of the chat input, `PaginationEllipsis`, `TableFooter`, `TableCaption`, the button group component (`src/components/ui/button-group.tsx`), and the unused file `src/components/ui/index.ts`. Nothing changes on screen. `MessageAttachment` and `MessageAttachments` stay for the attachment work (#122, #123) ([#141])
 - The direct dependency `@radix-ui/react-use-controllable-state`. Nothing in the app imports it. The Radix packages still install it for their own use (#121) ([#141])
 
 #### Fixed
 
+- A reply that you stop, or that fails, is now saved with the part that came, with **Stopped** or **Failed** under it. It stays after a reload, the model gets it with your next message, and a rating of it saves. A tool that still ran is saved as failed. Before, the reply showed until you left the chat or reloaded the page, and then it was gone (#134) ([#158])
+- An empty argument field of a local MCP server now says "Argument 1 is empty. Type a value or remove the field.", and **Check** stays off until you fix it. The app does not start a server with an empty argument. The first two fields now show "for example -y" and "for example package-name" in grey. Before, the grey `-y` looked like a value, so an empty field went to `npx` as the package to run, and the check showed only "npm error could not determine executable to run" (#155) ([#156])
+- On a narrow window (390 px), the controls under the chat input fit on one row. The model name shortens with "…", and **Thinking** shows only the level. When more controls show, for example web search, they take a second row, and the send button stays on the first. Before, the controls took three rows (#147) ([#157])
+- On a narrow window, the tabs of **Preferences** are in two rows, so each name is fully visible. Before, "Web Search" and "MCP Servers" were cut off (#148) ([#157])
+- On a narrow window, each saved prompt in **Saved Prompts** shows its name, its category and date, and its buttons on three lines, and the search field and the category filter are one above the other. Before, **Delete** was off screen until you scrolled the table sideways (#149) ([#157])
+- On a narrow window, the **Add Local Server** and **Add Remote Server** buttons of an empty **MCP Servers** tab stay inside their box (#150) ([#157])
+- When you open a Kiro session from the sidebar, the app ends the import at Kiro's answer. Before, an update that Kiro sent right after its answer, in the same read, could be added to the imported chat (#142) ([#153])
+- Amazon Bedrock gets the name of each document. Before, every document reached the model as `document-1`, `document-2`, so the model could not tell the files apart ([#151])
+- An SVG, HEIC, BMP, or TIFF image is refused with a reason. Before, the app sent it to Bedrock as a text document ([#151])
+- A message with only files stores no text. Before, the app stored "Please analyze the attached file(s)." as your message. A chat that starts with only files keeps its title until the first message with text ([#151])
+- **Regenerate** and **Retry** check that the selected model can send the message before they remove the reply. Before, an only-files message with a model that takes no files, or with a file type that the app no longer sends, lost its turn and sent nothing ([#151])
+- For a PDF on OpenRouter, the app always asks for the model's own PDF reader or OpenRouter's free parser. With no choice, OpenRouter uses its paid OCR for some models ([#151])
 - The pager of **Saved Prompts** works with the keyboard. Tab goes to **Previous**, to each page number, and to **Next**, with a visible focus ring, and Enter or Space opens the page. A line above the pager says, for example, **Page 2 of 5**, and screen readers hear the current page. At the first and the last page, **Previous** or **Next** is dimmed but keeps the focus. On a touch screen, each button is 44 px. A page change scrolls the list to the top. Before, the page numbers were links with no target, so the keyboard could not reach them (#105) ([#136])
 - When you delete the last prompt on the last page of **Saved Prompts**, the list shows the page before it. Before, the list said **No saved prompts** although the other pages had prompts ([#136])
 - **Saved Prompts** reads the prompts once, and the category filter comes from the same read. Before, the app read all the prompts a second time only to make the category list (#118) ([#136])
@@ -43,6 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The model list no longer reads the saved preferences from browser storage on each render and each fetch. It uses the preferences that the app already has (#108, #119) ([#139])
 - The Ollama and LM Studio model lists always use the app's `/api` routes. Before, a build that was not the development build called `localhost` directly for these two lists only (#113) ([#139])
 - The command of a local MCP server is the same in the check and in the start. The app removes spaces around it once and keeps its case. Before, the check changed `NODE` to `node`, and the start then failed ([#140])
+- Each provider API key is now in one place: the preferences in your browser. The app moves a key that is only in the older storage of an earlier version into the preferences when the page loads, and then removes the older copy. When the two copies differ, the key in **Preferences** stays. If the browser storage is blocked, the page still loads. Before, the app kept a second copy of the Anthropic, OpenRouter, Groq, and Cerebras keys, and of the Bedrock Mantle key in memory, so a key that you removed in **Preferences** could still be sent with a model list request (#129) ([#144])
 - MCP errors no longer show values that can hold a secret. An argument error names the argument number, for example "Argument 2 contains characters that the app does not allow", and an error for a URL that does not parse says "The URL is not valid". Before, these errors showed the whole argument or URL ([#140])
 
 ## [1.4.0] - 2026-11-27
@@ -312,6 +350,17 @@ PR numbers link to GitHub.
 - TypeScript for type safety
 - ESLint for code quality
 
+[#161]: https://github.com/praveenc/local-llm-ui/pull/161
+[#160]: https://github.com/praveenc/local-llm-ui/pull/160
+[#158]: https://github.com/praveenc/local-llm-ui/pull/158
+[#157]: https://github.com/praveenc/local-llm-ui/pull/157
+[#156]: https://github.com/praveenc/local-llm-ui/pull/156
+[#154]: https://github.com/praveenc/local-llm-ui/pull/154
+[#153]: https://github.com/praveenc/local-llm-ui/pull/153
+[#152]: https://github.com/praveenc/local-llm-ui/pull/152
+[#151]: https://github.com/praveenc/local-llm-ui/pull/151
+[#145]: https://github.com/praveenc/local-llm-ui/pull/145
+[#144]: https://github.com/praveenc/local-llm-ui/pull/144
 [#143]: https://github.com/praveenc/local-llm-ui/pull/143
 [#141]: https://github.com/praveenc/local-llm-ui/pull/141
 [#140]: https://github.com/praveenc/local-llm-ui/pull/140
@@ -394,7 +443,8 @@ PR numbers link to GitHub.
 [#21]: https://github.com/praveenc/local-llm-ui/pull/21
 [#19]: https://github.com/praveenc/local-llm-ui/pull/19
 [#16]: https://github.com/praveenc/local-llm-ui/pull/16
-[Unreleased]: https://github.com/praveenc/local-llm-ui/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/praveenc/local-llm-ui/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/praveenc/local-llm-ui/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/praveenc/local-llm-ui/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/praveenc/local-llm-ui/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/praveenc/local-llm-ui/compare/v1.1.0...v1.2.0

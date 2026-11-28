@@ -58,6 +58,8 @@ const TYPED_KEYS = new Set<keyof UserPreferences>([
   'mcpServers',
 ]);
 const SAVE_DELAY_MS = 700;
+/** A Preferences tab: 44 px high on a touch screen (#148) */
+const tabTrigger = 'pointer-coarse:min-h-11';
 const SAVED_LABEL_MS = 2000;
 
 type SaveStatus = 'idle' | 'saved' | 'not-saved';
@@ -222,11 +224,23 @@ export function PreferencesDialog({
           onValueChange={(v) => setTab(v as PreferencesTab)}
           className="flex min-h-0 w-full flex-1 flex-col"
         >
-          <TabsList className="grid w-full grid-cols-4">
-            <TabsTrigger value="providers">Providers</TabsTrigger>
-            <TabsTrigger value="web-search">Web Search</TabsTrigger>
-            <TabsTrigger value="mcp">MCP Servers</TabsTrigger>
-            <TabsTrigger value="display">Display</TabsTrigger>
+          {/*
+           * Two columns below `sm`, so "Web Search" and "MCP Servers" fit at 390 px (#148);
+           * four columns from `sm` up. Each tab is 44 px high on a touch screen.
+           */}
+          <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-4 sm:gap-0 sm:pointer-fine:h-9">
+            <TabsTrigger value="providers" className={tabTrigger}>
+              Providers
+            </TabsTrigger>
+            <TabsTrigger value="web-search" className={tabTrigger}>
+              Web Search
+            </TabsTrigger>
+            <TabsTrigger value="mcp" className={tabTrigger}>
+              MCP Servers
+            </TabsTrigger>
+            <TabsTrigger value="display" className={tabTrigger}>
+              Display
+            </TabsTrigger>
           </TabsList>
 
           <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
@@ -256,6 +270,8 @@ export function PreferencesDialog({
               <MCPServerSettings
                 servers={preferences.mcpServers || {}}
                 onChange={(mcpServers) => updatePreference('mcpServers', mcpServers)}
+                importDismissed={preferences.mcpImportDismissed}
+                onImportDismissedChange={(keys) => updatePreference('mcpImportDismissed', keys)}
               />
             </TabsContent>
 

@@ -14,8 +14,8 @@ import type {
   MessageFeedback,
   NewAttachment,
   Provider,
+  ReplyEnd,
 } from '../db/types';
-import { mantleService } from '../services';
 import { conversationService } from '../services/conversationService';
 import { kiroService } from '../services/kiro';
 import { prepareKiroSend } from '../services/kiroSyncs';
@@ -29,8 +29,17 @@ import {
   getTextContent,
   toUIMessages,
 } from '../types/ai-messages';
+import {
+  acceptsKind,
+  classifyFile,
+  fileAccepts,
+  hasUnsafeNameCharacter,
+  listNames,
+  messageLimitReason,
+  quoteFileName,
+} from '../utils/attachments';
+import type { FileAccepts, FileKind } from '../utils/attachments';
 import { extractErrorMessage } from '../utils/errorMessage';
-import { normalizeMediaType } from '../utils/fileUtils';
 import {
   type KiroChatRequest,
   type KiroHistoryMessage,
@@ -44,7 +53,7 @@ import {
 } from '../utils/kiroPermissions';
 import { isKiroChatInSync, parseKiroSessionStamp } from '../utils/kiroSessions';
 import { checkableServers } from '../utils/mcpServers';
-import { getMediaTypeFromFormat, lookupFormat } from '../utils/mediaTypes';
+import { getMediaTypeFromFormat } from '../utils/mediaTypes';
 import { loadPreferences } from '../utils/preferences';
 import { isRunningStatus, replyStore } from '../utils/replyStore';
 import {
@@ -108,6 +117,8 @@ export interface ChatModel {
   supportsTools?: boolean;
   /** Kiro: the model's effort levels, for the Thinking choices */
   kiro?: KiroModelMeta;
+  /** The file types that the model reads; unset: the provider's table (D-A c) */
+  accepts?: FileAccepts;
 }
 
 interface UseBedrockChatOptions {
@@ -236,10 +247,12 @@ export function useBedrockChat({
       // Used by forkAndSend: send into a conversation that state does not show yet
       target?: { conversationId: string; history: UIMessage[] }
     ) => {
-      if (!content.trim() || !selectedModel || isRunningStatus(status)) return;
+      if (!selectedModel || isRunningStatus(status)) return;
 
       const { provider, id: modelId, name: modelName } = selectedModel;
       const isKiro = provider === 'kiro';
+      // A message with only files has no text (no made-up text is stored); Kiro takes no files
+      if (!content.trim() && (isKiro || !files?.length)) return;
       // A model that cannot use tools gets no web search and no MCP tools (Ollama rejects them)
       const useTools = selectedModel.supportsTools !== false;
 
@@ -277,6 +290,10 @@ export function useBedrockChat({
       let kiroOptionEvents = 0;
       // Set by the stream loop so the abort handler can flush text received so far
       let flushOnAbort: (() => void) | null = null;
+      // Set by the stream loop: saves the reply so far after a stop or a failure (#134), and
+      // says whether it has text. Undefined when nothing was saved. Cleared once the reply is saved.
+      let savePartialReply:
+        ((endedAs: ReplyEnd) => Promise<{ hasText: boolean } | undefined>) | null = null;
 
       // Create user message
       const userMessage = createUIMessage('user', content);
@@ -293,9 +310,10 @@ export function useBedrockChat({
         });
       }
 
-      // A stopped Kiro run of this chat may still write its Kiro record: wait for it before the
-      // record is read below. Taken before `start`, so it does not wait for this run.
-      const previousRun = isKiro ? replyStore.whenFinished(currentConversationId) : undefined;
+      // A stopped run of this chat may still write its reply so far, and a Kiro run its Kiro
+      // record: wait for it before this run reads the record or takes a sequence. Taken before
+      // `start`, so it does not wait for this run.
+      const previousRun = replyStore.whenFinished(currentConversationId);
       // The chat shows the new message at once; the reply writes only to its own chat's entry
       const run = replyStore.start(currentConversationId, [...baseMessages, userMessage]);
 
@@ -318,16 +336,16 @@ export function useBedrockChat({
       };
 
       try {
+        await previousRun;
+        // Stopped during the wait: end as a stop, before anything reads Kiro or starts it
+        if (run.signal.aborted) {
+          run.end('stopped');
+          run.finish();
+          return;
+        }
         // Kiro: read what the session has seen, and the chat's earlier messages, from the database
         // now: the chat may be new, or a fork (D12).
         if (isKiro) {
-          await previousRun;
-          // Stopped during the wait: end as a stop, before anything reads Kiro or starts it
-          if (run.signal.aborted) {
-            run.end('stopped');
-            run.finish();
-            return;
-          }
           // Add the turns that Kiro made in the terminal first (a running sync, or one exact check
           // of Kiro's time): the history and the turn count below then include them (K7, K11)
           let sync = false;
@@ -411,7 +429,10 @@ export function useBedrockChat({
         // The history with the files that fit in the request (D-E); Kiro gets no files
         const outgoing = kiroRequest
           ? undefined
-          : buildChatMessages([...baseMessages, userMessage]);
+          : buildChatMessages(
+              [...baseMessages, userMessage],
+              selectedModel.accepts ?? fileAccepts(provider)
+            );
 
         // Create streaming assistant message
         const assistantMessage: UIMessage = {
@@ -460,14 +481,14 @@ export function useBedrockChat({
           // Build provider-specific request
           if (provider === 'bedrock-mantle') {
             endpoint = '/api/mantle/chat';
-            const apiKey = mantleService.getApiKey();
+            const apiKey = prefs.bedrockMantleApiKey;
             if (!apiKey) {
               throw new Error(
                 'Bedrock Mantle API key is required. Please configure it in preferences.'
               );
             }
             headers['X-Mantle-Api-Key'] = apiKey;
-            headers['X-Mantle-Region'] = mantleService.getRegion();
+            headers['X-Mantle-Region'] = prefs.bedrockMantleRegion || 'us-west-2';
           } else if (provider === 'groq' || provider === 'cerebras') {
             endpoint = '/api/aisdk/chat';
             const apiKey = provider === 'groq' ? prefs.groqApiKey : prefs.cerebrasApiKey;
@@ -606,6 +627,59 @@ export function useBedrockChat({
           if (rafId !== null) cancelAnimationFrame(rafId);
           rafId = null;
           flushAssistantMessage(withQuestionsEnded);
+        };
+        // After a stop or a failure, with the reply's parts flushed: save what arrived, so that it
+        // stays after a reload and the next request has it (#134). A tool that still ran is stored
+        // and shown as failed. No usage: the provider sends it only at the end.
+        savePartialReply = async (endedAs) => {
+          const parts = assistantMessage.parts;
+          const partialToolCalls = parts
+            .filter((p): p is ToolCallPart => p.type === 'tool-call')
+            .map(toStoredToolCall);
+          if (!fullContent && !fullReasoning && partialToolCalls.length === 0) return undefined;
+          // A chat that was deleted while the reply ran gets no message
+          if (!(await getConversation(currentConversationId))) return undefined;
+          const ended = new Map(partialToolCalls.map((tc) => [tc.toolCallId, tc]));
+          const shownParts = parts.map((p) =>
+            p.type === 'tool-call' && p.status === 'pending'
+              ? {
+                  ...p,
+                  status: ended.get(p.toolCallId)?.status ?? 'error',
+                  result: ended.get(p.toolCallId)?.result,
+                }
+              : p
+          );
+          const partialReasoningMs = fullReasoning && reasoningMs > 0 ? reasoningMs : undefined;
+          const saved = await addMessage({
+            conversationId: currentConversationId,
+            role: 'assistant',
+            content: storedReplyContent(fullContent, fullReasoning),
+            sequence: await getNextSequence(currentConversationId),
+            createdAt: new Date(),
+            provider,
+            modelId,
+            modelName,
+            parameters,
+            ...(partialToolCalls.length > 0 && { toolCalls: partialToolCalls }),
+            ...(partialReasoningMs && { reasoningMs: partialReasoningMs }),
+            ...(assistantMessage.filesNotResent && {
+              filesNotResent: assistantMessage.filesNotResent,
+            }),
+            endedAs,
+          });
+          // The shown reply as stored: its id (so a rating finds the row) and its mark. Through
+          // the store, not the run: a send right after a stop has its own entry with this reply.
+          const shown: UIMessage = {
+            ...assistantMessage,
+            id: saved.id,
+            parts: shownParts,
+            ...(partialReasoningMs && { reasoningMs: partialReasoningMs }),
+            endedAs,
+          };
+          replyStore.editMessages(currentConversationId, (prev) =>
+            prev.map((m) => (m.id === assistantMessage.id ? shown : m))
+          );
+          return { hasText: fullContent.trim().length > 0 };
         };
 
         // Both Bedrock and Mantle now use SSE format: data: {"content": "..."} or data: {"metadata": {...}}
@@ -853,14 +927,10 @@ export function useBedrockChat({
 
         // Persist assistant message to DB - include reasoning in <think> tags
         const assistantSequence = await getNextSequence(currentConversationId);
-        let dbContent = fullContent;
-        if (fullReasoning) {
-          dbContent = `<think>${fullReasoning}</think>\n${fullContent}`;
-        }
         const saved = await addMessage({
           conversationId: currentConversationId,
           role: 'assistant',
-          content: dbContent,
+          content: storedReplyContent(fullContent, fullReasoning),
           sequence: assistantSequence,
           createdAt: new Date(),
           provider,
@@ -874,6 +944,8 @@ export function useBedrockChat({
             filesNotResent: assistantMessage.filesNotResent,
           }),
         });
+        // Saved: a later failure (a Kiro record write) does not save it again as a partial reply
+        savePartialReply = null;
         // Give the shown message the stored id, so feedback on it finds the DB row. The user
         // message's files that the database could not keep say so now, as after a reload.
         run.setMessages((prev) =>
@@ -907,13 +979,16 @@ export function useBedrockChat({
           // Keep the text received before the abort (the store keeps it until finish)
           flushOnAbort?.();
           run.end('stopped');
+          // Save the reply so far, before `finish`: a delete or a new send waits for it
+          const partial = await savePartial(savePartialReply, 'stopped');
           // The server sends the session event right before Kiro gets the message, so with it
-          // Kiro got the new message (the app does not store the partial reply). Without it,
-          // Kiro never got the message and the chat's Kiro record stays as it was.
+          // Kiro got the new message, and the reply so far is in its session. Count that reply as
+          // a normal one: only when it has text, as the next history leaves out one without.
+          // Without the session event, Kiro never got the message and the record stays as it was.
           if (kiroRequest && kiroSession) {
             await setKiroSession(currentConversationId, {
               ...kiroSession,
-              seenMessages: kiroRequest.history.length + 1,
+              seenMessages: kiroRequest.history.length + 1 + (partial?.hasText ? 1 : 0),
               ...nextTurns(kiroSession),
             }).catch((saveErr: unknown) =>
               console.error('Failed to save the Kiro session:', saveErr)
@@ -923,20 +998,23 @@ export function useBedrockChat({
         }
 
         console.error('Bedrock chat error:', err);
+        // Keep whatever streamed before the error, and save it when it has something (#134). A
+        // failure with nothing in it saves nothing: the chat shows the error and Retry.
+        flushOnAbort?.();
+        const partial = await savePartial(savePartialReply, 'failed');
         // Kiro took the message and then failed (it stopped, or the connection broke): Kiro may
         // have the turn, so the chat no longer knows its count, and the next open counts again
         // (K11). When Kiro refused the message, the record keeps the count of the session event.
+        // A saved reply with text counts as seen, as after a stop.
         if (kiroRequest && kiroSession && kiroStarted) {
           await setKiroSession(currentConversationId, {
             ...kiroSession,
-            seenMessages: kiroRequest.history.length + 1,
+            seenMessages: kiroRequest.history.length + 1 + (partial?.hasText ? 1 : 0),
             turns: undefined,
           }).catch((saveErr: unknown) =>
             console.error('Failed to save the Kiro session:', saveErr)
           );
         }
-        // Keep whatever streamed before the error
-        flushOnAbort?.();
         if (run.isActive()) {
           run.end('failed', (err as Error).message || 'Failed to send message');
           void notifyReply(currentConversationId, 'failed');
@@ -990,6 +1068,17 @@ export function useBedrockChat({
       // The same files go again (D-G)
       const userFiles = filesOf(messages[userMessageIndex]);
       const history = messages.slice(0, userMessageIndex);
+      // Decide before the delete: a send that cannot run must not lose the turn
+      const blocked = resendBlockReason(
+        selectedModel,
+        userContent,
+        messages[userMessageIndex],
+        'regenerate this reply'
+      );
+      if (blocked) {
+        toast.error(blocked);
+        return;
+      }
 
       // Drop the user message and everything after it (DB sequences are 1-based): sendMessage
       // adds the user message again, so the chat holds it once and sends it once
@@ -1022,6 +1111,17 @@ export function useBedrockChat({
     const content = getTextContent(messages[lastUserIndex]);
     const files = filesOf(messages[lastUserIndex]);
     const history = messages.slice(0, lastUserIndex);
+    // Decide before the delete: a send that cannot run must not lose the turn
+    const blocked = resendBlockReason(
+      selectedModel,
+      content,
+      messages[lastUserIndex],
+      'send this message again'
+    );
+    if (blocked) {
+      toast.error(blocked);
+      return;
+    }
     // Drop the failed turn (DB sequences are 1-based) so it is not sent twice
     await deleteMessagesFromSequence(activeConversationId, lastUserIndex + 1);
     replyStore.dismiss(activeConversationId);
@@ -1127,6 +1227,25 @@ export function useBedrockChat({
   };
 }
 
+/** A reply's stored content: its thinking in `<think>` tags, then its text */
+function storedReplyContent(text: string, reasoning: string): string {
+  return reasoning ? `<think>${reasoning}</think>\n${text}` : text;
+}
+
+/** Saves the reply so far, if the stream got that far. A failed save keeps it on screen only. */
+async function savePartial(
+  save: ((endedAs: ReplyEnd) => Promise<{ hasText: boolean } | undefined>) | null,
+  endedAs: ReplyEnd
+): Promise<{ hasText: boolean } | undefined> {
+  if (!save) return undefined;
+  try {
+    return await save(endedAs);
+  } catch (err) {
+    console.error('Failed to save the reply so far:', err);
+    return undefined;
+  }
+}
+
 /** One more Kiro turn, when the chat knows how many turns its session has (K7) */
 function nextTurns(session: KiroConversationSession): { turns?: number } {
   return session.turns === undefined ? {} : { turns: session.turns + 1 };
@@ -1175,12 +1294,9 @@ function isKiroSessionEvent(value: unknown): value is { id: string; created: boo
   return typeof v.id === 'string' && v.id.length > 0 && typeof v.created === 'boolean';
 }
 
-/** The format that the chat sends with a file. Text-like types map to txt; unknown types to bin. */
-function getFormatFromMediaType(mediaType: string): string {
-  // Normalize text-like MIME types (e.g. application/x-sh -> text/plain)
-  const normalized = normalizeMediaType(mediaType);
-  if (!normalized) return 'bin'; // truly unsupported binary
-  return lookupFormat(normalized) ?? 'txt';
+/** The format that the chat sends with a file, from its name and media type; undefined when the app cannot send it */
+function formatOf(p: FilePart): string | undefined {
+  return classifyFile(p.filename || 'file', p.mediaType || '').format;
 }
 
 /** The file parts of a message */
@@ -1190,11 +1306,59 @@ function fileParts(message: UIMessage): FilePart[] {
 
 /** A message's files, to send again (regenerate, retry) */
 function filesOf(message: UIMessage): ChatFile[] {
-  return fileParts(message).map((p) => ({
-    name: p.filename || 'file',
-    format: getFormatFromMediaType(p.mediaType || ''),
-    ...(p.data ? { bytes: p.data } : { size: p.size ?? 0 }),
-  }));
+  return fileParts(message).flatMap((p) => {
+    const format = formatOf(p);
+    // A file type that the app no longer sends (an SVG from before): not sent again
+    if (!format) return [];
+    return [
+      {
+        name: p.filename || 'file',
+        format,
+        ...(p.data ? { bytes: p.data } : { size: p.size ?? 0 }),
+      },
+    ];
+  });
+}
+
+/**
+ * Why a stored user message cannot be sent again with `model` (regenerate, retry), or null when
+ * it can. The same rule as the composer: the files that `filesOf` keeps must be ones that the
+ * model reads, and the message must have text or a file to send.
+ */
+export function resendBlockReason(
+  model: { provider: string; accepts?: FileAccepts },
+  content: string,
+  message: UIMessage,
+  action: string
+): string | null {
+  const files = fileParts(message).filter((p) => formatOf(p) !== undefined);
+  if (!content.trim() && files.length === 0) {
+    return 'This message has no text and no file that the app can send.';
+  }
+  const accepts = model.accepts ?? fileAccepts(model.provider);
+  const unreadable = files
+    .filter(
+      (p) => !acceptsKind(accepts, classifyFile(p.filename || 'file', p.mediaType || '').kind)
+    )
+    .map((p) => p.filename || 'file');
+  if (unreadable.length > 0) {
+    return `This model cannot read ${listNames(unreadable)}. Pick a different model to ${action}.`;
+  }
+  // A message stored before the file checks can break them; the server would refuse it
+  const kept = files.filter((p) => p.data !== undefined);
+  if (kept.some((p) => hasUnsafeNameCharacter(p.filename || 'file'))) {
+    return `A file name in this message has a hidden or control character, so the app cannot ${action}. Send the message again with the file renamed.`;
+  }
+  const limit = messageLimitReason(
+    kept.map((p) => ({
+      kind: classifyFile(p.filename || 'file', p.mediaType || '').kind,
+      size: base64Size(p.data ?? ''),
+    }))
+  );
+  if (limit) {
+    return `${limit} This message was sent before that limit, so the app cannot ${action}. Send the message again with fewer files.`;
+  }
+  return null;
 }
 
 /** A file of the chat input as the database stores it */
@@ -1227,10 +1391,10 @@ function withFilesNotKept(messages: UIMessage[], id: string, kept: boolean[]): U
 }
 
 /** The line that stands for a file that the request does not carry (D-E) */
-export const earlierFileLine = (name: string): string => `[Earlier file: ${name}]`;
+export const earlierFileLine = (name: string): string => `[Earlier file: ${quoteFileName(name)}]`;
 
 /** The line for a file of the new message whose bytes the app did not keep */
-export const notKeptFileLine = (name: string): string => `[File not kept: ${name}]`;
+export const notKeptFileLine = (name: string): string => `[File not kept: ${quoteFileName(name)}]`;
 
 const utf8 = new TextEncoder();
 /** The bytes of a value in the request's JSON */
@@ -1241,28 +1405,60 @@ type SentFile = { name: string; format: string; bytes: string };
 /**
  * The messages of a request. The new message's files always go. Earlier files go again, newest
  * first, while the whole history (texts, file lines, and files) fits in `REQUEST_BUDGET`; the
- * older ones, and earlier files whose bytes were not kept, go as a line `[Earlier file: name]`
+ * older ones, and earlier files whose bytes were not kept, go as a line `[Earlier file: "name"]`
  * in their message's text (D-E). A file of the new message without bytes goes as
- * `[File not kept: name]` and is not an earlier file.
+ * `[File not kept: "name"]` and is not an earlier file. With `accepts`, an earlier file that the
+ * current model cannot read goes as the same line and counts as not sent again (D-B).
  */
-export function buildChatMessages(messages: UIMessage[]): {
+export function buildChatMessages(
+  messages: UIMessage[],
+  accepts?: FileAccepts
+): {
   chatMessages: Array<{ role: UIMessage['role']; content: string; files: SentFile[] }>;
   filesNotResent: number;
 } {
-  // Messages with no text are left out, as before
-  const sent = messages.filter((m) => getTextContent(m).trim().length > 0);
+  // Messages with no text and no files are left out, as before
+  const sent = messages.filter(
+    (m) => getTextContent(m).trim().length > 0 || fileParts(m).length > 0
+  );
   const last = sent.length - 1;
   const fileOf = (p: FilePart): SentFile => ({
     name: p.filename || 'file',
-    format: getFormatFromMediaType(p.mediaType || ''),
+    format: formatOf(p) ?? '',
     bytes: p.data ?? '',
   });
+  // An earlier file that the request can carry for this model
+  // An earlier file with a hidden or control character in its name (a chat from before the name
+  // check) goes as a line too: the server refuses such a name
+  const readable = (p: FilePart): boolean => {
+    const info = classifyFile(p.filename || 'file', p.mediaType || '');
+    return (
+      info.format !== undefined &&
+      !hasUnsafeNameCharacter(p.filename || 'file') &&
+      (!accepts || acceptsKind(accepts, info.kind))
+    );
+  };
 
   // First the parts that always go: every text and the new message's own files
   let room = REQUEST_BUDGET;
   for (const m of sent) room -= jsonSize({ role: m.role, content: getTextContent(m), files: [] });
   const newFiles = last >= 0 ? fileParts(sent[last]).filter((p) => p.data !== undefined) : [];
   for (const p of newFiles) room -= jsonSize(fileOf(p)) + 1;
+
+  // An earlier message keeps, newest first, the files that fit the limits of one message (D-H:
+  // 20 images, 5 documents, 7.5 MB raw); a chat from before the limits can hold more
+  const overLimit = new Set<FilePart>();
+  sent.forEach((m, index) => {
+    if (index === last) return;
+    const kept: Array<{ kind: FileKind; size: number }> = [];
+    for (const p of [...fileParts(m)].reverse()) {
+      if (p.data === undefined || !readable(p)) continue;
+      const kind = classifyFile(p.filename || 'file', p.mediaType || '').kind;
+      const next = [...kept, { kind, size: base64Size(p.data) }];
+      if (messageLimitReason(next)) overLimit.add(p);
+      else kept.push(next[next.length - 1]);
+    }
+  });
 
   let full = false;
   let filesNotResent = 0;
@@ -1280,7 +1476,19 @@ export function buildChatMessages(messages: UIMessage[]): {
           continue;
         }
         const cost = p.data === undefined ? 0 : jsonSize(fileOf(p)) + 1;
-        if (p.data !== undefined && !full && cost <= room) {
+        if (!readable(p)) {
+          // The current model cannot read it: a line, also before the budget is full
+          const line = earlierFileLine(name);
+          room -= utf8.encode(line).length + 2;
+          lines.push(line);
+          filesNotResent += 1;
+        } else if (overLimit.has(p)) {
+          // Over the limits of one message: a line, and the budget stays for the other files
+          const line = earlierFileLine(name);
+          room -= utf8.encode(line).length + 2;
+          lines.push(line);
+          filesNotResent += 1;
+        } else if (p.data !== undefined && !full && cost <= room) {
           room -= cost;
           files.push(fileOf(p));
         } else {

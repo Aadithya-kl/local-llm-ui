@@ -44,8 +44,8 @@ Local LLM UI is a chat app for large language models. It runs on your computer a
 **Tools**
 
 - Let the model search the web with Brave Search, Exa, or Tavily. When a search key is set, web search is on in each new chat.
-- Connect external tools with [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) servers.
-- Attach documents and images to Bedrock models. The chat keeps them after a reload.
+- Connect external tools with [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) servers. Import the servers that you already set up in Kiro, Pi, Claude Code, and other tools.
+- Attach images, PDFs, and text files to the models that can read them. The chat keeps them after a reload.
 
 **Your workflow**
 
@@ -287,7 +287,7 @@ Anthropic, OpenRouter, Groq, Cerebras, and Bedrock Mantle use an API key:
 3. Click **Add key** next to the provider and paste the key.
 4. For Bedrock Mantle, also select the Region.
 
-The app keeps the keys in your browser.
+The app keeps the keys in your browser, with your other preferences. Each key is in one place only, so a key that you change or remove in **Preferences** changes everywhere.
 
 For Anthropic, the model picker shows the models that your key can use, with Anthropic's names. The app gets this list from Anthropic. If the app cannot get the list, the picker shows Claude Fable 5.2, Claude Opus 5.5, Claude Sonnet 5.5, and Claude Haiku 5.5.
 
@@ -416,8 +416,8 @@ To add a server:
 2. Click **Local** for a stdio server or **Remote** for an HTTP or SSE server. If you have no servers yet, the buttons are **Add Local Server** and **Add Remote Server**.
 3. Fill in the form. A new server opens with the cursor in **Name**. A local server needs these fields:
    - **Command**: the program that starts the server. Type a program name that is on `PATH`, for example `npx`, `uvx`, or `github-mcp-server`. Or type a full path that starts with `/` or `~/`, for example `~/.local/bin/my-server`. A path that starts with `~/` is in your home folder. The app does not accept a relative path such as `./server` or `bin/server`.
-   - **Arguments**: one argument in each field, with no quotes. For `npx -y @modelcontextprotocol/server-filesystem ~/notes`, type `-y`, then `@modelcontextprotocol/server-filesystem`, then the full path of the folder. The app does not use a shell, so it does not remove quotes, and it does not expand `~` or `$HOME`.
-   - **Environment Variables**: one variable in each row. Type the full value, with no quotes and no `$VAR`.
+   - **Arguments**: one argument in each field, with no quotes. For `npx -y @modelcontextprotocol/server-filesystem ~/notes`, type `-y`, then `@modelcontextprotocol/server-filesystem`, then the full path of the folder. The app does not use a shell, so it does not remove quotes, and it does not expand `~` or `$HOME`. The grey text in an empty field is only an example. Type a value in each field, or remove the field: the app does not start a server with an empty argument.
+   - **Environment Variables**: one variable in each row. Type the full value, with no quotes and no `$VAR`. The value field is a password field, so the value does not show on screen.
 
    A remote server needs a URL and, if necessary, headers. A field whose value starts and ends with a quote shows a warning, because the quotes go to the server as part of the value.
 
@@ -428,6 +428,44 @@ The MCP button in the chat input shows the connected servers and their tools. A 
 The app starts a local server to check it at these times only: when the page loads, when you close Preferences, and when you open the MCP popover. It does not start a server while you type in the form. To check one server, open it in **Preferences → MCP Servers** and click **Check** at the end of its form. The result shows under the button, for example **Connected · 7 tools**, or the error. **Check** also works for a server that is off.
 
 For safety, the app starts a local server with no shell. It blocks shell characters in arguments, blocks private network addresses for remote servers, and does not share your environment variables with servers. A local server can be any program, and it runs with your user rights on the computer that runs `npm run dev`. Add only servers that you trust. Anyone who can open the app can add a server and start it, so share the app only through a tunnel that asks for a sign-in. For more data, see [docs/SECURITY-LEARNINGS.md](docs/SECURITY-LEARNINGS.md).
+
+#### Import servers from other tools
+
+If you already set up MCP servers in other tools, you do not need to type them again. The **MCP Servers** tab reads the MCP config files of these tools, on the computer that runs `npm run dev`:
+
+| Tool | File |
+|---|---|
+| Kiro | `~/.kiro/settings/mcp.json` |
+| Pi | `~/.pi/agent/mcp.json` |
+| Claude Code | `~/.claude.json` (only the servers of the file's own `mcpServers` list, not the lists of single projects) |
+| Cursor | `~/.cursor/mcp.json` |
+| Claude Desktop | `~/.config/Claude/claude_desktop_config.json` on Linux, `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS |
+| Gemini CLI | `~/.gemini/settings.json` |
+| Devin Desktop | `~/.config/devin/mcp_config.json` |
+| Windsurf | `~/.codeium/windsurf/mcp_config.json` |
+
+To import servers:
+
+1. Open **Preferences → MCP Servers**. When the files have servers that are not in the app, the tab shows a line, for example "3 servers in Kiro and Pi are not in this app". If you have no servers yet, the line shows in the empty box.
+2. Click **Import**. The tab shows the servers, grouped by tool.
+3. Select the servers that you want, or click **Select all**. A server that two tools have, with the same command and arguments or the same URL, shows once, with the text "Found in Kiro and Pi".
+4. Click **Import N servers**. The app reads the values of the selected servers from the files and adds the servers to the tab.
+
+Some rows have no checkbox:
+
+- **Already added** means that the app has this server. A server that is off counts too.
+- **Cannot run** and a reason means that the app cannot start the server. For example, the command is a relative path, an argument has shell characters, or the command or an argument uses `${…}` or `$VAR`. The app does not expand them.
+
+A row can also show a note, for example "1 value uses ${…}. The app passes it as text. Type the real value after the import." This note is for an environment value, a URL, or a header that has `${…}`. Open the server after the import and type the real value.
+
+Some details to know:
+
+- Imported servers are off. Turn on the ones that you want. A server that is off in the other tool is imported off too.
+- If the name of a server is the same as the name of a server that the app has, the new name has the tool at the end, for example `github (Kiro)`.
+- A file that is larger than 4 MB, or that is not valid JSON, shows "too large" or "could not read" under its tool. The app does not import from it.
+- Click **Not now** to hide the line and its **Import** button. The line shows again when a new server shows up in the files. It then counts only the new servers, and **Import** lists all the servers, also the ones that you hid.
+
+The app reads only the files in the table. You cannot type a different path. Before you click **Import N servers**, the app does not send a value of a server to the browser: the list shows the command, the arguments without the values of flags like `--token`, the URL without its query, and only the names of environment variables and headers. After the import, the values are in your browser preferences, like the values of a server that you type. For safety information, see [docs/SECURITY-LEARNINGS.md](docs/SECURITY-LEARNINGS.md).
 
 ### Quote and Ask
 
@@ -457,14 +495,38 @@ The chat shows the quote as an indented block. **Send to Fork** needs a selected
 
 Under each reply, click the thumbs up or thumbs down icon to rate it. The app stores the rating with the message in your browser, so it stays when you open the chat again. Click the same icon again to remove the rating.
 
-### Documents and images (Bedrock only)
+### Documents and images
 
-1. Select an Amazon Bedrock model.
-2. Click **+** in the chat input, then click **Add photos or files**.
-3. Select one or more files. The maximum size is 4.5 MB for each file.
-4. Type your message and send it.
+1. Select a model that can read files. See the table below.
+2. Click **+** in the chat input, then click **Add photos or files**. You can also drop or paste files in the chat input.
+3. Select one or more files.
+4. Type your message, or leave it empty, and send it.
 
-Supported formats: PDF, TXT, HTML, MD, CSV, DOC, DOCX, XLS, XLSX, and images.
+Each provider reads these files:
+
+| Provider | Images | PDF | Word and Excel | Text and code files |
+|---|---|---|---|---|
+| Amazon Bedrock | Yes | Yes | Yes | Yes |
+| Anthropic | Yes | Yes | No | Yes |
+| OpenRouter | Models that read images | Yes | No | Yes |
+| Ollama, LM Studio | Models that read images | No | No | Yes |
+| Groq, Cerebras | No | No | No | Yes |
+| Bedrock Mantle, Kiro | No | No | No | No |
+
+- **Images** are PNG, JPEG, GIF, or WebP. Convert other images, for example SVG or HEIC, before you add them.
+- **Word and Excel** files are DOC, DOCX, XLS, and XLSX.
+- **Text and code files** are, for example, TXT, MD, CSV, HTML, JSON, YAML, and source code. For most providers, the app puts the text of the file into your message, so the model reads it as text.
+- For a PDF on OpenRouter, the app asks OpenRouter to use the model's own PDF reader, or OpenRouter's free PDF parser when the model has none. It never starts OpenRouter's paid OCR.
+
+The limits for each message are:
+
+- 4.5 MB for each file.
+- 20 images and 5 other files.
+- 7.5 MB for all the files together.
+
+When a file does not fit the selected model or a limit, the app does not add it. A line under the chat input says why, for example "Groq models read text files only. report.pdf is a PDF.". When **Add photos or files** is not in the **+** menu, the selected model reads no files.
+
+If you change to a model that cannot read the files in the chat input, the send button is off, and a line names the files. Remove the files, or select a different model.
 
 Your message shows its files above the text. An image shows as a thumbnail. Click the thumbnail to open the image full size in a new tab. Each other file shows its name, its type, and its size.
 
@@ -472,7 +534,7 @@ The app keeps the files with the chat in your browser:
 
 - The files stay after a reload.
 - The model gets the files of earlier messages again with each new message, as it gets the earlier text. **Regenerate** and **Send to Fork** also keep the files.
-- When the files are too large to send again in one request, the app sends the oldest files as a line with their name. A line under the reply says, for example, **1 earlier file was not sent again**.
+- When the files are too large to send again in one request, or the selected model cannot read them, the app sends those earlier files as a line with their name. A line under the reply says, for example, **1 earlier file was not sent again**.
 - The app keeps at most 500 MB of data in your browser. When it cannot keep a file, it saves the message without that file, and the file shows **File not kept**.
 
 ### Context window
@@ -526,6 +588,8 @@ A third toast, **Kiro is waiting for your answer**, shows when Kiro asks a quest
 Each toast shows the title of the chat. A toast for a chat that is not on screen also has an **Open** button that opens that chat. A chat has one toast at a time, and a new event of the chat replaces it. The app shows no toast for a reply that you stop. If you miss a toast, the sidebar row still tells you the state.
 
 When you delete a chat with a running reply, the app stops the reply first. A reload or a closed page stops all running replies.
+
+When you stop a reply, or a reply fails, the app saves the part that came, with the word **Stopped** or **Failed** under it. The reply stays after a reload, the model gets it with your next message, and you can rate it or click **Regenerate**. A reply that failed before any text came is not saved. Click **Retry** to send the message again.
 
 ### Find a chat
 
