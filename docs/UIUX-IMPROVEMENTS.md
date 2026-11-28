@@ -85,6 +85,7 @@ This document reviews the current chat UI and proposes changes, in order of impa
 - **Sticky model badge (PR 2).** The badge covered the first line of the reply under it while you scroll. Fixed in PR 4: the badge is removed (D1).
 - **Tool calls were not stored (PR 3).** A reply kept its thinking and its answer, but not its searches or tool calls, so they were gone when the chat opened again. PR 3 stores each call with a compact result: up to 10 results for each search (title, link, and 400 characters of text), and the first 8,000 characters of other output.
 - **Failed tools looked like they ran forever (PR 3).** The proxies did not send the AI SDK `tool-error` part, so a failed tool kept its spinner. PR 3 sends it as a `toolResult` with an `error`, in all six AI SDK proxies.
+- **Chat input focus (after #160).** The card showed focus with a 1 px `primary/50` border (2.00 to 3.65:1 against the page) and a 4 px `primary/10` glow (1.14 to 1.23:1). It was below 3:1 in all four light variants and in Cosmic Night dark. The card now uses 2 px of solid `--ring` (`border-ring` plus `ring-1`): 3.47:1 in Rosé Pine Dawn to 10.44:1 in Cobaltz dark.
 - **Thinking time was not known.** The model sends no thinking duration. PR 3 estimates it in the browser: each wait that ends with a thinking chunk counts, from the time the request is sent.
 
 ## What the product needs
