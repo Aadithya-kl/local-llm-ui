@@ -380,6 +380,15 @@ const ChatContainer = ({
       : null;
   // The totals show for any chat with replies, also with another model or no model selected
   const showContext = chatUsage.totals.replies > 0;
+  // The right-side controls before the send button, in 44 px units (a chip with a name counts
+  // two). More than two do not fit next to +, the model, and Thinking in a 390 px window.
+  const rightControls =
+    (agentOption ? 2 : 0) +
+    (otherOptions.length > 0 ? 1 : 0) +
+    (webSearch?.available && !isKiro ? 2 : 0) +
+    (isKiro ? 0 : 2) +
+    (showContext ? 1 : 0);
+  const narrowTwoRows = rightControls > 2;
 
   // "/" moves focus to the message box, unless the user is typing in another field
   const composerDisabled = isLoading || !selectedModel;
@@ -747,8 +756,17 @@ const ChatContainer = ({
                 isEmpty ? composerTextareaEmpty : composerTextareaBottom
               )}
             />
-            <PromptInputFooter className="flex-wrap gap-y-1 px-3 pb-3 pt-1">
-              <PromptInputTools className="min-w-0 flex-wrap gap-1">
+            <PromptInputFooter
+              data-crowded={narrowTwoRows || undefined}
+              className={cn(
+                'gap-y-1 px-3 pb-3 pt-1',
+                // A narrow chat input (below 448 px) keeps one row and lets the model label
+                // shrink; with more controls than fit, the right group takes a second row and
+                // the send button stays on the first (#147)
+                narrowTwoRows && '@max-md:flex-wrap'
+              )}
+            >
+              <PromptInputTools className="min-w-0 shrink gap-1">
                 <PromptInputActionMenu modal={false}>
                   <PromptInputActionMenuTrigger
                     className={composerIconButton}
@@ -795,7 +813,12 @@ const ChatContainer = ({
                     />
                   )}
               </PromptInputTools>
-              <PromptInputTools className="ml-auto gap-1">
+              <PromptInputTools
+                className={cn(
+                  'ml-auto shrink-0 gap-1',
+                  narrowTwoRows && '@max-md:order-2 @max-md:basis-full @max-md:justify-end'
+                )}
+              >
                 {agentOption && (
                   <SessionAgentPicker
                     option={agentOption}
@@ -841,14 +864,15 @@ const ChatContainer = ({
                     noModel={!selectedModel}
                   />
                 )}
-                <PromptInputSubmitWithAttachments
-                  inputValue={inputValue}
-                  selectedModel={selectedModel}
-                  blocked={blockedFiles.length > 0}
-                  isLoading={isLoading}
-                  stopGeneration={stopGeneration}
-                />
               </PromptInputTools>
+              <PromptInputSubmitWithAttachments
+                inputValue={inputValue}
+                selectedModel={selectedModel}
+                blocked={blockedFiles.length > 0}
+                isLoading={isLoading}
+                stopGeneration={stopGeneration}
+                className={cn('shrink-0', narrowTwoRows && '@max-md:order-1 @max-md:ml-auto')}
+              />
             </PromptInputFooter>
           </PromptInput>
           {isEmpty && selectedModel && autoSelectNote && (
@@ -1076,6 +1100,7 @@ const PromptInputSubmitWithAttachments = ({
   blocked,
   isLoading,
   stopGeneration,
+  className,
 }: {
   inputValue: string;
   selectedModel: UnifiedModel | null;
@@ -1083,6 +1108,7 @@ const PromptInputSubmitWithAttachments = ({
   blocked: boolean;
   isLoading: boolean;
   stopGeneration: () => void;
+  className?: string;
 }) => {
   const attachments = usePromptInputAttachments();
   const hasContent = inputValue.trim().length > 0 || attachments.files.length > 0;
@@ -1096,7 +1122,10 @@ const PromptInputSubmitWithAttachments = ({
       status={isLoading ? 'streaming' : 'ready'}
       disabled={isDisabled}
       onClick={isLoading ? stopGeneration : undefined}
-      className="ml-1 size-11 md:size-8 rounded-full shadow-sm transition-colors disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none"
+      className={cn(
+        'ml-1 size-11 md:size-8 rounded-full shadow-sm transition-colors disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none',
+        className
+      )}
     >
       {isLoading ? (
         <Square className="size-3 fill-current" />

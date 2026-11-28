@@ -106,7 +106,13 @@ export function ModelSelectorButton({
           variant="ghost"
           size="sm"
           disabled={blocked}
-          className={cn(composerChip, 'min-w-0 text-foreground', className)}
+          className={cn(
+            composerChip,
+            // In a narrow chat input (below 448 px) the chip gives up width first: tighter
+            // padding, no chevron, and the label truncates to the space left (#147)
+            'min-w-0 shrink text-foreground @max-md:gap-1 @max-md:px-2 @max-md:has-[>svg]:px-2',
+            className
+          )}
           title={
             selectedModel
               ? `${selectedModel.name} · ${selectedModel.providerName} (${modelPickerShortcutLabel()} to change)`
@@ -125,10 +131,10 @@ export function ModelSelectorButton({
                 provider={PROVIDER_LOGO_MAP[selectedModel.provider] || selectedModel.provider}
                 className="size-3.5"
               />
-              <span className="truncate max-w-[160px] sm:max-w-[260px] font-medium">
+              <span className="min-w-0 truncate max-w-[160px] sm:max-w-[260px] font-medium">
                 {selectedLabel}
               </span>
-              <ChevronDown className="size-3 opacity-60" />
+              <ChevronDown className="size-3 opacity-60 @max-md:hidden" />
             </>
           ) : (
             <>
