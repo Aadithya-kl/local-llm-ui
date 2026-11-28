@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Fixed
 
 - The keyboard focus ring of buttons, inputs, text areas, selects, and the color theme picker is now solid. Before, it was drawn at half opacity, and in most themes it was below the 3:1 contrast that a focus indicator needs ([#160])
+- The chat input shows focus with a 2 px solid line in the theme's focus color. Before, it had a border at half opacity and a faint outer glow, below the 3:1 contrast that a focus indicator needs in all light themes and in Cosmic Night dark ([#PR-CF])
 
 ## [1.5.0] - 2026-11-28
 
