@@ -46,3 +46,14 @@ describe('ThinkingEffortSelector', () => {
     expect(screen.getByRole('button', { name: /Thinking: Low/ })).toBeDisabled();
   });
 });
+
+describe('ThinkingEffortSelector in a narrow chat input (#147)', () => {
+  it('shows only the level below 448 px, in a pill at least 44 px wide', () => {
+    render(<ThinkingEffortSelector value="high" onChange={vi.fn()} />);
+    const button = screen.getByRole('button', { name: 'Thinking: High' });
+    expect(button).toHaveClass('@max-md:min-w-11', '@max-md:px-2');
+    const icons = button.querySelectorAll('svg');
+    expect(icons).toHaveLength(2);
+    icons.forEach((icon) => expect(icon).toHaveClass('@max-md:hidden'));
+  });
+});

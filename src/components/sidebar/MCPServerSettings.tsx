@@ -893,7 +893,8 @@ export function MCPServerSettings({
           <p className="text-xs text-muted-foreground mt-1">
             Add a local (stdio) or remote (HTTP/SSE) MCP server to extend your AI with custom tools.
           </p>
-          <div className="flex gap-2 justify-center mt-3">
+          {/* The buttons wrap when the box is narrow, so they stay inside its padding (#150) */}
+          <div className="flex flex-wrap gap-2 justify-center mt-3">
             <Button
               variant="outline"
               size="sm"

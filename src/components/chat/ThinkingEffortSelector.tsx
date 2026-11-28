@@ -16,6 +16,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { cn } from '@/lib/utils';
 
 import {
   THINKING_EFFORT_OPTIONS,
@@ -45,15 +46,19 @@ export function ThinkingEffortSelector({
         <Button
           variant="ghost"
           size="sm"
-          className={composerChip}
+          className={cn(
+            composerChip,
+            // Below 448 px only the level shows, in a 44 px wide pill at least (#147)
+            '@max-md:min-w-11 @max-md:px-2 @max-md:has-[>svg]:px-2'
+          )}
           disabled={disabled}
           aria-label={`Thinking: ${thinkingEffortLabel(value)}`}
         >
-          <Brain className="size-3.5" aria-hidden />
+          <Brain className="size-3.5 @max-md:hidden" aria-hidden />
           {/* The word goes when the chat input is narrower than 768 px, so the toolbar keeps one row */}
           <span className="hidden sm:inline @max-3xl:hidden">Thinking</span>
           <span className="font-medium text-foreground">{thinkingEffortLabel(value)}</span>
-          <ChevronDown className="size-3 opacity-60" aria-hidden />
+          <ChevronDown className="size-3 opacity-60 @max-md:hidden" aria-hidden />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="z-[1100] w-44">

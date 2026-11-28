@@ -368,3 +368,43 @@ describe('ChatContainer attached files (#101)', () => {
     expect(screen.getByText('2 earlier files were not sent again')).toBeInTheDocument();
   });
 });
+
+describe('ChatContainer toolbar in a narrow chat input (#147)', () => {
+  const model = {
+    id: 'global.anthropic.claude-haiku-5-5',
+    name: 'Global Anthropic Claude Haiku 5.5',
+    provider: 'bedrock' as const,
+    providerName: 'Amazon Bedrock',
+  };
+  const footerOf = () => {
+    const footer = screen.getByRole('button', { name: 'Submit' }).parentElement;
+    if (!footer) throw new Error('no footer');
+    return footer;
+  };
+
+  it('keeps one row: the footer does not wrap and the left group can shrink', () => {
+    renderChat({ selectedModel: model });
+    const footer = footerOf();
+    expect(footer).not.toHaveClass('flex-wrap');
+    expect(footer).not.toHaveClass('@max-md:flex-wrap');
+    expect(footer).not.toHaveAttribute('data-crowded');
+    const left = screen.getByRole('button', { name: /Claude Haiku 5\.5/ }).parentElement;
+    expect(left).toHaveClass('min-w-0', 'shrink');
+    expect(left).not.toHaveClass('flex-wrap');
+  });
+
+  it('with more controls, puts the right group on a second row and keeps send on the first', () => {
+    renderChat({
+      selectedModel: model,
+      webSearch: { available: true, on: false, send: false },
+      onToggleWebSearch: vi.fn(),
+    });
+    const footer = footerOf();
+    expect(footer).toHaveAttribute('data-crowded', 'true');
+    expect(footer).toHaveClass('@max-md:flex-wrap');
+    const submit = screen.getByRole('button', { name: 'Submit' });
+    expect(submit).toHaveClass('@max-md:order-1', '@max-md:ml-auto');
+    const right = screen.getByRole('button', { name: 'MCP tools' }).closest('div.ml-auto');
+    expect(right).toHaveClass('@max-md:order-2', '@max-md:basis-full');
+  });
+});

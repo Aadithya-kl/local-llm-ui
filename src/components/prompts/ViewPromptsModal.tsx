@@ -36,6 +36,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
 
 import type { SavedPrompt } from '../../db';
 import { useSavedPrompts } from '../../hooks';
@@ -51,6 +52,8 @@ interface ViewPromptsModalProps {
 }
 
 const PAGE_SIZE = 10;
+/** A row action: 32 px, and 44 px on a touch screen */
+const rowAction = 'size-8 pointer-coarse:size-11';
 
 export function ViewPromptsModal({ visible, onDismiss, onInsertPrompt }: ViewPromptsModalProps) {
   const { prompts, categories } = useSavedPrompts();
@@ -146,9 +149,9 @@ export function ViewPromptsModal({ visible, onDismiss, onInsertPrompt }: ViewPro
           </DialogHeader>
 
           <div className="flex flex-col gap-4 flex-1 overflow-hidden">
-            {/* Search and Filter */}
-            <div className="flex gap-3">
-              <div className="relative flex-1 max-w-[300px]">
+            {/* Search and Filter: stacked below `sm`, so the search field keeps its width (#149) */}
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <div className="relative flex-1 sm:max-w-[300px]">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   value={searchText}
@@ -167,7 +170,7 @@ export function ViewPromptsModal({ visible, onDismiss, onInsertPrompt }: ViewPro
                   setCurrentPage(1);
                 }}
               >
-                <SelectTrigger className="w-[200px]">
+                <SelectTrigger className="w-full sm:w-[200px]">
                   <SelectValue placeholder="Filter by category" />
                 </SelectTrigger>
                 <SelectContent>
@@ -184,7 +187,9 @@ export function ViewPromptsModal({ visible, onDismiss, onInsertPrompt }: ViewPro
             {/* Prompts Table */}
             <div ref={tableScrollRef} className="flex-1 overflow-auto border rounded-md">
               <Table>
-                <TableHeader>
+                {/* Below `sm` each row has three lines (the name; the category and the date; the
+                    actions), so every action is on screen with no sideways scroll (#149) */}
+                <TableHeader className="max-sm:hidden">
                   <TableRow>
                     <TableHead className="w-[200px]">Prompt Name</TableHead>
                     <TableHead className="w-[120px]">Category</TableHead>
@@ -206,13 +211,21 @@ export function ViewPromptsModal({ visible, onDismiss, onInsertPrompt }: ViewPro
                     </TableRow>
                   ) : (
                     paginatedPrompts.map((prompt) => (
-                      <TableRow key={prompt.id}>
-                        <TableCell className="font-medium">{prompt.name}</TableCell>
-                        <TableCell>
+                      <TableRow
+                        key={prompt.id}
+                        data-testid="prompt-row"
+                        className="max-sm:flex max-sm:flex-wrap max-sm:items-center"
+                      >
+                        <TableCell className="font-medium max-sm:basis-full max-sm:pb-0 max-sm:break-words">
+                          {prompt.name}
+                        </TableCell>
+                        <TableCell className="max-sm:pr-0">
                           <span className="text-sm text-muted-foreground">{prompt.category}</span>
                         </TableCell>
-                        <TableCell>{new Date(prompt.createdAt).toLocaleDateString()}</TableCell>
-                        <TableCell>
+                        <TableCell className="max-sm:text-sm max-sm:text-muted-foreground tabular-nums">
+                          {new Date(prompt.createdAt).toLocaleDateString()}
+                        </TableCell>
+                        <TableCell className="max-sm:ml-auto max-sm:py-1">
                           <div className="flex items-center justify-center gap-1">
                             {onInsertPrompt && (
                               <Tooltip>
@@ -220,7 +233,7 @@ export function ViewPromptsModal({ visible, onDismiss, onInsertPrompt }: ViewPro
                                   <Button
                                     variant="ghost"
                                     size="icon"
-                                    className="h-8 w-8"
+                                    className={rowAction}
                                     aria-label="Insert into chat"
                                     onClick={() => {
                                       onInsertPrompt(prompt.content);
@@ -238,7 +251,7 @@ export function ViewPromptsModal({ visible, onDismiss, onInsertPrompt }: ViewPro
                                 <Button
                                   variant="ghost"
                                   size="icon"
-                                  className="h-8 w-8"
+                                  className={rowAction}
                                   aria-label="View prompt"
                                   onClick={() => handleViewPrompt(prompt)}
                                 >
@@ -250,14 +263,17 @@ export function ViewPromptsModal({ visible, onDismiss, onInsertPrompt }: ViewPro
                             <CopyToClipboard
                               text={prompt.content}
                               size="icon"
-                              className="h-8 w-8"
+                              className={rowAction}
                             />
                             <Tooltip>
                               <TooltipTrigger asChild>
                                 <Button
                                   variant="ghost"
                                   size="icon"
-                                  className="h-8 w-8 text-destructive hover:text-destructive"
+                                  className={cn(
+                                    rowAction,
+                                    'text-destructive hover:text-destructive'
+                                  )}
                                   aria-label="Delete prompt"
                                   onClick={() => handleDeleteClick(prompt)}
                                 >
