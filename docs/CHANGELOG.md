@@ -36,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Fixed
 
-- An empty argument field of a local MCP server now says "Argument 1 is empty. Type a value or remove the field.", and **Check** stays off until you fix it. The app does not start a server with an empty argument. The first two fields now show "for example -y" and "for example package-name" in grey. Before, the grey `-y` looked like a value, so an empty field went to `npx` as the package to run, and the check showed only "npm error could not determine executable to run" (#155) ([#PR-MEA])
+- An empty argument field of a local MCP server now says "Argument 1 is empty. Type a value or remove the field.", and **Check** stays off until you fix it. The app does not start a server with an empty argument. The first two fields now show "for example -y" and "for example package-name" in grey. Before, the grey `-y` looked like a value, so an empty field went to `npx` as the package to run, and the check showed only "npm error could not determine executable to run" (#155) ([#156])
 - When you open a Kiro session from the sidebar, the app ends the import at Kiro's answer. Before, an update that Kiro sent right after its answer, in the same read, could be added to the imported chat (#142) ([#153])
 - Amazon Bedrock gets the name of each document. Before, every document reached the model as `document-1`, `document-2`, so the model could not tell the files apart ([#151])
 - An SVG, HEIC, BMP, or TIFF image is refused with a reason. Before, the app sent it to Bedrock as a text document ([#151])
@@ -327,6 +327,7 @@ PR numbers link to GitHub.
 - TypeScript for type safety
 - ESLint for code quality
 
+[#156]: https://github.com/praveenc/local-llm-ui/pull/156
 [#154]: https://github.com/praveenc/local-llm-ui/pull/154
 [#153]: https://github.com/praveenc/local-llm-ui/pull/153
 [#152]: https://github.com/praveenc/local-llm-ui/pull/152
