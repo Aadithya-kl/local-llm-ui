@@ -8,7 +8,9 @@ import {
   COMMAND_SHAPE_ERROR,
   argumentError,
   classifyCommand,
+  emptyArgumentError,
   findDisallowedArgument,
+  findEmptyArgument,
 } from '../utils/mcpCommand.ts';
 
 /** Transport type for MCP server connections */
@@ -136,7 +138,9 @@ export function validateMCPServerConfig(config: MCPServerConfig): string | null 
       if (commandError) return commandError;
       // The same rule as the server (SEC-01): the text names the argument, never its value
       const badArgument = findDisallowedArgument(config.args);
-      return badArgument === null ? null : argumentError(badArgument);
+      if (badArgument !== null) return argumentError(badArgument);
+      const emptyArgument = findEmptyArgument(config.args);
+      return emptyArgument === null ? null : emptyArgumentError(emptyArgument);
     }
     case 'sse':
     case 'http':
