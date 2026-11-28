@@ -308,3 +308,32 @@ describe('ViewPromptsModal pager', () => {
     );
   });
 });
+
+describe('ViewPromptsModal at 390 px (#149)', () => {
+  it('stacks the search field and the category filter below sm', () => {
+    setup();
+    const search = screen.getByPlaceholderText('Search prompts...');
+    const row = search.parentElement?.parentElement;
+    expect(row).toHaveClass('flex-col', 'sm:flex-row');
+    expect(search.parentElement).toHaveClass('sm:max-w-[300px]');
+    expect(search.parentElement).not.toHaveClass('max-w-[300px]');
+    expect(screen.getByRole('combobox')).toHaveClass('w-full', 'sm:w-[200px]');
+  });
+
+  it('shows each row as lines below sm, with the header hidden and 44 px touch actions', () => {
+    setup();
+    const header = screen.getAllByRole('rowgroup')[0];
+    expect(header).toHaveClass('max-sm:hidden');
+    const rows = screen.getAllByTestId('prompt-row');
+    expect(rows).toHaveLength(2);
+    const [name, , , actions] = within(rows[0]).getAllByRole('cell');
+    expect(rows[0]).toHaveClass('max-sm:flex', 'max-sm:flex-wrap');
+    expect(name).toHaveClass('max-sm:basis-full');
+    expect(actions).toHaveClass('max-sm:ml-auto');
+    for (const label of ['Insert into chat', 'View prompt', 'Delete prompt']) {
+      expect(within(rows[0]).getByRole('button', { name: label })).toHaveClass(
+        'pointer-coarse:size-11'
+      );
+    }
+  });
+});

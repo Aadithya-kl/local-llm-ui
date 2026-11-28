@@ -268,3 +268,25 @@ describe('ModelSelectorButton', () => {
     });
   });
 });
+
+describe('ModelSelectorButton in a narrow chat input (#147)', () => {
+  it('lets the chip shrink and truncates the label, with the full name in the tooltip', () => {
+    const model = {
+      id: 'global.anthropic.claude-haiku-5-5',
+      name: 'Global Anthropic Claude Haiku 5.5',
+      provider: 'bedrock' as const,
+      providerName: 'Amazon Bedrock',
+    };
+    render(<ModelSelectorButton providers={[]} selectedModel={model} onSelectModel={vi.fn()} />);
+    const button = screen.getByRole('button', { name: /Claude Haiku 5\.5/ });
+    expect(button).toHaveClass('min-w-0', 'shrink', '@max-md:px-2');
+    expect(button).toHaveAttribute(
+      'title',
+      expect.stringContaining('Global Anthropic Claude Haiku 5.5 · Amazon Bedrock')
+    );
+    const label = button.querySelector('span.truncate');
+    expect(label).toHaveClass('min-w-0');
+    // The chevron goes below 448 px
+    expect(button.querySelector('svg:last-child')).toHaveClass('@max-md:hidden');
+  });
+});

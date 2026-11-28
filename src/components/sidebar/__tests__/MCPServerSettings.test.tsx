@@ -525,3 +525,15 @@ describe('MCPServerSettings Check button', () => {
     expect(button).toHaveAccessibleDescription('Fill in the form to check this server.');
   });
 });
+
+describe('MCPServerSettings empty box (#150)', () => {
+  it('wraps the add buttons, so they stay inside the box padding', () => {
+    setup({});
+    const local = screen.getByRole('button', { name: /Add Local Server/ });
+    const row = local.parentElement;
+    expect(row).toHaveClass('flex', 'flex-wrap', 'justify-center');
+    expect(within(row as HTMLElement).getByRole('button', { name: /Add Remote Server/ })).toBe(
+      screen.getByRole('button', { name: /Add Remote Server/ })
+    );
+  });
+});
