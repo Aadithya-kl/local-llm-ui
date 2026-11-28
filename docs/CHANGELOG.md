@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 2026-11
+
+#### Fixed
+
+- The keyboard focus ring of buttons, inputs, text areas, selects, and the color theme picker is now solid. Before, it was drawn at half opacity, and in most themes it was below the 3:1 contrast that a focus indicator needs ([#160])
+
 ## [1.5.0] - 2026-11-28
 
 PR numbers link to GitHub.
@@ -343,6 +349,7 @@ PR numbers link to GitHub.
 - TypeScript for type safety
 - ESLint for code quality
 
+[#160]: https://github.com/praveenc/local-llm-ui/pull/160
 [#158]: https://github.com/praveenc/local-llm-ui/pull/158
 [#157]: https://github.com/praveenc/local-llm-ui/pull/157
 [#156]: https://github.com/praveenc/local-llm-ui/pull/156
