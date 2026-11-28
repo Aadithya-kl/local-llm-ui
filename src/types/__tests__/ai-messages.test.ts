@@ -111,6 +111,16 @@ describe('toUIMessages files (#102)', () => {
     expect(toUIMessage(dbMessage({ filesNotResent: 2 })).filesNotResent).toBe(2);
     expect(toUIMessage(dbMessage())).not.toHaveProperty('filesNotResent');
   });
+
+  it('restores how a saved reply ended early (#134)', () => {
+    expect(toUIMessage(dbMessage({ endedAs: 'stopped' })).endedAs).toBe('stopped');
+    expect(toUIMessage(dbMessage({ endedAs: 'failed' })).endedAs).toBe('failed');
+    expect(toUIMessage(dbMessage())).not.toHaveProperty('endedAs');
+    // A value that the app does not know is left out
+    expect(toUIMessage(dbMessage({ endedAs: 'other' as unknown as 'stopped' }))).not.toHaveProperty(
+      'endedAs'
+    );
+  });
 });
 
 describe('base64 helpers', () => {

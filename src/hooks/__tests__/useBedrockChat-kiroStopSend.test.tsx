@@ -8,6 +8,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Conversation, KiroConversationSession, Message } from '../../db/types';
+import { getTextContent } from '../../types/ai-messages';
 import { WHEN_FINISHED_TIMEOUT_MS, replyStore } from '../../utils/replyStore';
 import type { ChatModel } from '../useBedrockChat';
 import { useBedrockChat } from '../useBedrockChat';
@@ -281,9 +282,10 @@ describe('useBedrockChat: Stop, then send, in a Kiro chat', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { result } = renderKiroChat();
     const { first } = await sendAndStop(result);
-    // The error path's write: the turn count is unknown now
+    // The error path's write: the turn count is unknown now. The saved reply so far has text,
+    // so Kiro has seen it (#134).
     expect(mutations.setKiroSession.mock.calls[1][1]).toMatchObject({
-      seenMessages: 3,
+      seenMessages: 4,
       turns: undefined,
     });
 
@@ -300,6 +302,74 @@ describe('useBedrockChat: Stop, then send, in a Kiro chat', () => {
       await second;
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(bodyOf(fetchMock, 1).seenMessages).toBe(3);
+    expect(bodyOf(fetchMock, 1).seenMessages).toBe(4);
+  });
+
+  it('counts a stopped reply with text as seen, and saves it as stopped (#134)', async () => {
+    mockFetch([
+      { events: [{ session: { id: SESSION, created: false } }, { content: 'part' }], hold: true },
+    ]);
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(
+      (cb) => setTimeout(() => cb(0), 0) as unknown as number
+    );
+    const { result } = renderKiroChat();
+    let first!: Promise<void>;
+    act(() => {
+      first = result.current.sendMessage('c');
+    });
+    await waitFor(() => expect(getTextContent(result.current.messages.at(-1)!)).toBe('part'));
+    act(() => result.current.stopGeneration());
+    await act(async () => {
+      gate.open();
+      await first;
+    });
+
+    expect(mutations.addMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ role: 'assistant', content: 'part', endedAs: 'stopped' })
+    );
+    // The history (2), the new message, and the reply with text
+    expect(mutations.setKiroSession).toHaveBeenLastCalledWith(
+      'conv-1',
+      expect.objectContaining({ sessionId: SESSION, seenMessages: 4 })
+    );
+    expect(result.current.messages.at(-1)).toMatchObject({ id: 'm4', endedAs: 'stopped' });
+  });
+
+  it('counts a stopped reply with no text as not seen, and saves its steps (#134)', async () => {
+    mockFetch([
+      {
+        events: [
+          { session: { id: SESSION, created: false } },
+          { reasoning: 'thinking' },
+          { toolCall: { id: 't1', name: 'shell', args: { command: 'ls' } } },
+        ],
+        hold: true,
+      },
+    ]);
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(
+      (cb) => setTimeout(() => cb(0), 0) as unknown as number
+    );
+    const { result } = renderKiroChat();
+    let first!: Promise<void>;
+    act(() => {
+      first = result.current.sendMessage('c');
+    });
+    await waitFor(() =>
+      expect(result.current.messages.at(-1)?.parts.some((p) => p.type === 'tool-call')).toBe(true)
+    );
+    act(() => result.current.stopGeneration());
+    await act(async () => {
+      gate.open();
+      await first;
+    });
+
+    const reply = mutations.addMessage.mock.calls.at(-1)![0] as Message;
+    expect(reply).toMatchObject({ role: 'assistant', endedAs: 'stopped' });
+    expect(reply.toolCalls?.[0].status).toBe('error');
+    // The next history leaves out a reply with no text, so it does not count
+    expect(mutations.setKiroSession).toHaveBeenLastCalledWith(
+      'conv-1',
+      expect.objectContaining({ sessionId: SESSION, seenMessages: 3 })
+    );
   });
 });

@@ -7,6 +7,9 @@ import ChatContainer from '../ChatContainer';
 
 const chatMessages = vi.hoisted(() => ({ current: [] as unknown[] }));
 const chatOptions = vi.hoisted(() => ({ current: {} as { enableWebSearch?: boolean } }));
+const chatState = vi.hoisted(() => ({
+  current: {} as { error?: string; wasInterrupted?: boolean },
+}));
 
 vi.mock('../../../hooks/useBedrockChat', () => ({
   useBedrockChat: (options: { enableWebSearch?: boolean }) => {
@@ -14,8 +17,8 @@ vi.mock('../../../hooks/useBedrockChat', () => ({
     return {
       messages: chatMessages.current,
       status: 'ready',
-      error: null,
-      wasInterrupted: false,
+      error: chatState.current.error ?? null,
+      wasInterrupted: chatState.current.wasInterrupted ?? false,
       sendMessage: vi.fn(),
       regenerate: vi.fn(),
       retryLast: vi.fn(),
@@ -46,6 +49,7 @@ const renderChat = (props: Partial<React.ComponentProps<typeof ChatContainer>> =
 
 afterEach(() => {
   chatMessages.current = [];
+  chatState.current = {};
 });
 
 describe('ChatContainer', () => {
@@ -366,6 +370,57 @@ describe('ChatContainer attached files (#101)', () => {
     ];
     renderChat();
     expect(screen.getByText('2 earlier files were not sent again')).toBeInTheDocument();
+  });
+
+  describe('a reply that ended early (#134)', () => {
+    const bedrock = {
+      id: 'anthropic.claude',
+      name: 'Claude',
+      provider: 'bedrock' as const,
+      providerName: 'Amazon Bedrock',
+    };
+    const reply = (endedAs?: 'stopped' | 'failed') => ({
+      id: 'a1',
+      role: 'assistant',
+      parts: [{ type: 'text', text: 'half an answer' }],
+      model: { provider: 'bedrock', id: bedrock.id },
+      ...(endedAs && { endedAs }),
+    });
+    const question = { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'question' }] };
+
+    it('says "Stopped" under a stopped reply, once', () => {
+      chatMessages.current = [question, reply('stopped')];
+      chatState.current = { wasInterrupted: true };
+      renderChat({ selectedModel: bedrock, conversationId: 'conv-1' });
+      expect(screen.getByText('Stopped')).toBeInTheDocument();
+      // The older note of the store does not show as well
+      expect(screen.queryByText('Response stopped')).not.toBeInTheDocument();
+    });
+
+    it('says "Failed" under a failed reply, and offers Regenerate, not Retry', () => {
+      chatMessages.current = [question, reply('failed')];
+      chatState.current = { error: 'network error' };
+      renderChat({ selectedModel: bedrock, conversationId: 'conv-1' });
+      expect(screen.getByText('Failed')).toBeInTheDocument();
+      expect(screen.getByText('network error')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Regenerate' })).toBeInTheDocument();
+    });
+
+    it('keeps Retry for a failure that saved no reply', () => {
+      chatMessages.current = [question];
+      chatState.current = { error: 'network error' };
+      renderChat({ selectedModel: bedrock, conversationId: 'conv-1' });
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+      expect(screen.queryByText('Failed')).not.toBeInTheDocument();
+    });
+
+    it('has no mark under a reply that ended well', () => {
+      chatMessages.current = [question, reply()];
+      renderChat({ selectedModel: bedrock, conversationId: 'conv-1' });
+      expect(screen.queryByText('Stopped')).not.toBeInTheDocument();
+      expect(screen.queryByText('Failed')).not.toBeInTheDocument();
+    });
   });
 });
 

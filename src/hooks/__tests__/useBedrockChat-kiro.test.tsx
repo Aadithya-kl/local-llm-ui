@@ -405,9 +405,13 @@ describe('useBedrockChat with Kiro', () => {
     });
 
     expect(result.current.error).toContain('Kiro stopped');
+    // The reply so far is saved (#134), and Kiro has it: it counts as seen
+    expect(mutations.addMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ role: 'assistant', content: 'par', endedAs: 'failed' })
+    );
     expect(mutations.setKiroSession).toHaveBeenLastCalledWith('conv-1', {
       sessionId: SESSION,
-      seenMessages: 3,
+      seenMessages: 4,
       turns: undefined,
       updatedAt: '2026-11-25T10:00:00Z',
     });

@@ -589,6 +589,8 @@ Each toast shows the title of the chat. A toast for a chat that is not on screen
 
 When you delete a chat with a running reply, the app stops the reply first. A reload or a closed page stops all running replies.
 
+When you stop a reply, or a reply fails, the app saves the part that came, with the word **Stopped** or **Failed** under it. The reply stays after a reload, the model gets it with your next message, and you can rate it or click **Regenerate**. A reply that failed before any text came is not saved. Click **Retry** to send the message again.
+
 ### Find a chat
 
 The conversation list groups the chats by the date of their last message: **Today**, **Yesterday**, **Previous 7 days**, **Previous 30 days**, and then one group for each month, for example **October**. A month of an earlier year also shows the year, for example **October 2025**.

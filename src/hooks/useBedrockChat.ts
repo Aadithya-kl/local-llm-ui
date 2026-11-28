@@ -14,6 +14,7 @@ import type {
   MessageFeedback,
   NewAttachment,
   Provider,
+  ReplyEnd,
 } from '../db/types';
 import { conversationService } from '../services/conversationService';
 import { kiroService } from '../services/kiro';
@@ -289,6 +290,10 @@ export function useBedrockChat({
       let kiroOptionEvents = 0;
       // Set by the stream loop so the abort handler can flush text received so far
       let flushOnAbort: (() => void) | null = null;
+      // Set by the stream loop: saves the reply so far after a stop or a failure (#134), and
+      // says whether it has text. Undefined when nothing was saved. Cleared once the reply is saved.
+      let savePartialReply:
+        ((endedAs: ReplyEnd) => Promise<{ hasText: boolean } | undefined>) | null = null;
 
       // Create user message
       const userMessage = createUIMessage('user', content);
@@ -305,9 +310,10 @@ export function useBedrockChat({
         });
       }
 
-      // A stopped Kiro run of this chat may still write its Kiro record: wait for it before the
-      // record is read below. Taken before `start`, so it does not wait for this run.
-      const previousRun = isKiro ? replyStore.whenFinished(currentConversationId) : undefined;
+      // A stopped run of this chat may still write its reply so far, and a Kiro run its Kiro
+      // record: wait for it before this run reads the record or takes a sequence. Taken before
+      // `start`, so it does not wait for this run.
+      const previousRun = replyStore.whenFinished(currentConversationId);
       // The chat shows the new message at once; the reply writes only to its own chat's entry
       const run = replyStore.start(currentConversationId, [...baseMessages, userMessage]);
 
@@ -330,16 +336,16 @@ export function useBedrockChat({
       };
 
       try {
+        await previousRun;
+        // Stopped during the wait: end as a stop, before anything reads Kiro or starts it
+        if (run.signal.aborted) {
+          run.end('stopped');
+          run.finish();
+          return;
+        }
         // Kiro: read what the session has seen, and the chat's earlier messages, from the database
         // now: the chat may be new, or a fork (D12).
         if (isKiro) {
-          await previousRun;
-          // Stopped during the wait: end as a stop, before anything reads Kiro or starts it
-          if (run.signal.aborted) {
-            run.end('stopped');
-            run.finish();
-            return;
-          }
           // Add the turns that Kiro made in the terminal first (a running sync, or one exact check
           // of Kiro's time): the history and the turn count below then include them (K7, K11)
           let sync = false;
@@ -622,6 +628,59 @@ export function useBedrockChat({
           rafId = null;
           flushAssistantMessage(withQuestionsEnded);
         };
+        // After a stop or a failure, with the reply's parts flushed: save what arrived, so that it
+        // stays after a reload and the next request has it (#134). A tool that still ran is stored
+        // and shown as failed. No usage: the provider sends it only at the end.
+        savePartialReply = async (endedAs) => {
+          const parts = assistantMessage.parts;
+          const partialToolCalls = parts
+            .filter((p): p is ToolCallPart => p.type === 'tool-call')
+            .map(toStoredToolCall);
+          if (!fullContent && !fullReasoning && partialToolCalls.length === 0) return undefined;
+          // A chat that was deleted while the reply ran gets no message
+          if (!(await getConversation(currentConversationId))) return undefined;
+          const ended = new Map(partialToolCalls.map((tc) => [tc.toolCallId, tc]));
+          const shownParts = parts.map((p) =>
+            p.type === 'tool-call' && p.status === 'pending'
+              ? {
+                  ...p,
+                  status: ended.get(p.toolCallId)?.status ?? 'error',
+                  result: ended.get(p.toolCallId)?.result,
+                }
+              : p
+          );
+          const partialReasoningMs = fullReasoning && reasoningMs > 0 ? reasoningMs : undefined;
+          const saved = await addMessage({
+            conversationId: currentConversationId,
+            role: 'assistant',
+            content: storedReplyContent(fullContent, fullReasoning),
+            sequence: await getNextSequence(currentConversationId),
+            createdAt: new Date(),
+            provider,
+            modelId,
+            modelName,
+            parameters,
+            ...(partialToolCalls.length > 0 && { toolCalls: partialToolCalls }),
+            ...(partialReasoningMs && { reasoningMs: partialReasoningMs }),
+            ...(assistantMessage.filesNotResent && {
+              filesNotResent: assistantMessage.filesNotResent,
+            }),
+            endedAs,
+          });
+          // The shown reply as stored: its id (so a rating finds the row) and its mark. Through
+          // the store, not the run: a send right after a stop has its own entry with this reply.
+          const shown: UIMessage = {
+            ...assistantMessage,
+            id: saved.id,
+            parts: shownParts,
+            ...(partialReasoningMs && { reasoningMs: partialReasoningMs }),
+            endedAs,
+          };
+          replyStore.editMessages(currentConversationId, (prev) =>
+            prev.map((m) => (m.id === assistantMessage.id ? shown : m))
+          );
+          return { hasText: fullContent.trim().length > 0 };
+        };
 
         // Both Bedrock and Mantle now use SSE format: data: {"content": "..."} or data: {"metadata": {...}}
         let buffer = '';
@@ -868,14 +927,10 @@ export function useBedrockChat({
 
         // Persist assistant message to DB - include reasoning in <think> tags
         const assistantSequence = await getNextSequence(currentConversationId);
-        let dbContent = fullContent;
-        if (fullReasoning) {
-          dbContent = `<think>${fullReasoning}</think>\n${fullContent}`;
-        }
         const saved = await addMessage({
           conversationId: currentConversationId,
           role: 'assistant',
-          content: dbContent,
+          content: storedReplyContent(fullContent, fullReasoning),
           sequence: assistantSequence,
           createdAt: new Date(),
           provider,
@@ -889,6 +944,8 @@ export function useBedrockChat({
             filesNotResent: assistantMessage.filesNotResent,
           }),
         });
+        // Saved: a later failure (a Kiro record write) does not save it again as a partial reply
+        savePartialReply = null;
         // Give the shown message the stored id, so feedback on it finds the DB row. The user
         // message's files that the database could not keep say so now, as after a reload.
         run.setMessages((prev) =>
@@ -922,13 +979,16 @@ export function useBedrockChat({
           // Keep the text received before the abort (the store keeps it until finish)
           flushOnAbort?.();
           run.end('stopped');
+          // Save the reply so far, before `finish`: a delete or a new send waits for it
+          const partial = await savePartial(savePartialReply, 'stopped');
           // The server sends the session event right before Kiro gets the message, so with it
-          // Kiro got the new message (the app does not store the partial reply). Without it,
-          // Kiro never got the message and the chat's Kiro record stays as it was.
+          // Kiro got the new message, and the reply so far is in its session. Count that reply as
+          // a normal one: only when it has text, as the next history leaves out one without.
+          // Without the session event, Kiro never got the message and the record stays as it was.
           if (kiroRequest && kiroSession) {
             await setKiroSession(currentConversationId, {
               ...kiroSession,
-              seenMessages: kiroRequest.history.length + 1,
+              seenMessages: kiroRequest.history.length + 1 + (partial?.hasText ? 1 : 0),
               ...nextTurns(kiroSession),
             }).catch((saveErr: unknown) =>
               console.error('Failed to save the Kiro session:', saveErr)
@@ -938,20 +998,23 @@ export function useBedrockChat({
         }
 
         console.error('Bedrock chat error:', err);
+        // Keep whatever streamed before the error, and save it when it has something (#134). A
+        // failure with nothing in it saves nothing: the chat shows the error and Retry.
+        flushOnAbort?.();
+        const partial = await savePartial(savePartialReply, 'failed');
         // Kiro took the message and then failed (it stopped, or the connection broke): Kiro may
         // have the turn, so the chat no longer knows its count, and the next open counts again
         // (K11). When Kiro refused the message, the record keeps the count of the session event.
+        // A saved reply with text counts as seen, as after a stop.
         if (kiroRequest && kiroSession && kiroStarted) {
           await setKiroSession(currentConversationId, {
             ...kiroSession,
-            seenMessages: kiroRequest.history.length + 1,
+            seenMessages: kiroRequest.history.length + 1 + (partial?.hasText ? 1 : 0),
             turns: undefined,
           }).catch((saveErr: unknown) =>
             console.error('Failed to save the Kiro session:', saveErr)
           );
         }
-        // Keep whatever streamed before the error
-        flushOnAbort?.();
         if (run.isActive()) {
           run.end('failed', (err as Error).message || 'Failed to send message');
           void notifyReply(currentConversationId, 'failed');
@@ -1162,6 +1225,25 @@ export function useBedrockChat({
     stopGeneration,
     clearMessages,
   };
+}
+
+/** A reply's stored content: its thinking in `<think>` tags, then its text */
+function storedReplyContent(text: string, reasoning: string): string {
+  return reasoning ? `<think>${reasoning}</think>\n${text}` : text;
+}
+
+/** Saves the reply so far, if the stream got that far. A failed save keeps it on screen only. */
+async function savePartial(
+  save: ((endedAs: ReplyEnd) => Promise<{ hasText: boolean } | undefined>) | null,
+  endedAs: ReplyEnd
+): Promise<{ hasText: boolean } | undefined> {
+  if (!save) return undefined;
+  try {
+    return await save(endedAs);
+  } catch (err) {
+    console.error('Failed to save the reply so far:', err);
+    return undefined;
+  }
 }
 
 /** One more Kiro turn, when the chat knows how many turns its session has (K7) */

@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Fixed
 
+- A reply that you stop, or that fails, is now saved with the part that came, with **Stopped** or **Failed** under it. It stays after a reload, the model gets it with your next message, and a rating of it saves. A tool that still ran is saved as failed. Before, the reply showed until you left the chat or reloaded the page, and then it was gone (#134) ([#158])
 - An empty argument field of a local MCP server now says "Argument 1 is empty. Type a value or remove the field.", and **Check** stays off until you fix it. The app does not start a server with an empty argument. The first two fields now show "for example -y" and "for example package-name" in grey. Before, the grey `-y` looked like a value, so an empty field went to `npx` as the package to run, and the check showed only "npm error could not determine executable to run" (#155) ([#156])
 - On a narrow window (390 px), the controls under the chat input fit on one row. The model name shortens with "…", and **Thinking** shows only the level. When more controls show, for example web search, they take a second row, and the send button stays on the first. Before, the controls took three rows (#147) ([#157])
 - On a narrow window, the tabs of **Preferences** are in two rows, so each name is fully visible. Before, "Web Search" and "MCP Servers" were cut off (#148) ([#157])
@@ -331,6 +332,7 @@ PR numbers link to GitHub.
 - TypeScript for type safety
 - ESLint for code quality
 
+[#158]: https://github.com/praveenc/local-llm-ui/pull/158
 [#157]: https://github.com/praveenc/local-llm-ui/pull/157
 [#156]: https://github.com/praveenc/local-llm-ui/pull/156
 [#154]: https://github.com/praveenc/local-llm-ui/pull/154

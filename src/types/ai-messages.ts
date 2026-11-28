@@ -9,6 +9,7 @@ import type {
   MessageFeedback,
   MessageUsage,
   Provider,
+  ReplyEnd,
   StoredAttachment,
 } from '../db/types';
 import { type ToolApproval, readStoredApprovals } from '../utils/kiroPermissions';
@@ -82,6 +83,13 @@ export interface UIMessage {
   reasoningMs?: number;
   /** An assistant reply: how many earlier files went as a text line, not as bytes (D-E) */
   filesNotResent?: number;
+  /** An assistant reply that the user stopped, or that failed after some output */
+  endedAs?: ReplyEnd;
+}
+
+/** A stored `endedAs` that the app knows */
+function isReplyEnd(value: unknown): value is ReplyEnd {
+  return value === 'stopped' || value === 'failed';
 }
 
 /**
@@ -140,6 +148,9 @@ export function toUIMessage(
     ...(dbMessage.usage ? { usage: dbMessage.usage } : {}),
     ...(dbMessage.reasoningMs ? { reasoningMs: dbMessage.reasoningMs } : {}),
     ...(dbMessage.filesNotResent ? { filesNotResent: dbMessage.filesNotResent } : {}),
+    ...(dbMessage.role === 'assistant' && isReplyEnd(dbMessage.endedAs)
+      ? { endedAs: dbMessage.endedAs }
+      : {}),
   };
 }
 
