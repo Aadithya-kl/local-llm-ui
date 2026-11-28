@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 2026-11
 
+#### Changed
+
+- The instructions for coding agents are now one file, `AGENTS.md` at the root. It replaces `docs/CLAUDE.md` and `.kiro/steering/CLAUDE.md`, which had drifted apart. `CLAUDE.md` at the root only imports it, and the git container steps are marked optional
+
 #### Fixed
 
 - The keyboard focus ring of buttons, inputs, text areas, selects, and the color theme picker is now solid. Before, it was drawn at half opacity, and in most themes it was below the 3:1 contrast that a focus indicator needs ([#160])
