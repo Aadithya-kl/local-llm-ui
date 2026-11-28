@@ -330,12 +330,15 @@ describe('MCPServerSettings accessibility', () => {
       );
     });
 
-    it('describes each argument and gives the first two a real example', async () => {
+    it('describes each argument and gives the first two an example that is not a value', async () => {
       await open(stdio({ args: ['a', 'b', 'c'] }));
       const help =
         'One argument in each field, with no quotes. The app does not use a shell, so it passes each field as you type it.';
-      expect(screen.getByLabelText('Argument 1')).toHaveAttribute('placeholder', '-y');
-      expect(screen.getByLabelText('Argument 2')).toHaveAttribute('placeholder', 'package-name');
+      expect(screen.getByLabelText('Argument 1')).toHaveAttribute('placeholder', 'for example -y');
+      expect(screen.getByLabelText('Argument 2')).toHaveAttribute(
+        'placeholder',
+        'for example package-name'
+      );
       expect(screen.getByLabelText('Argument 3')).toHaveAttribute('placeholder', 'Argument 3');
       for (const n of [1, 2, 3]) {
         expect(screen.getByLabelText(`Argument ${n}`)).toHaveAccessibleDescription(help);
@@ -376,6 +379,57 @@ describe('MCPServerSettings accessibility', () => {
       await user.click(screen.getByRole('button', { name: 'Remote one' }));
       expect(screen.getByLabelText('Header name 1')).not.toHaveAttribute('aria-describedby');
       expect(screen.getByLabelText('Header value 1')).not.toHaveAttribute('aria-describedby');
+    });
+  });
+
+  describe('empty argument', () => {
+    const empty = 'Argument 1 is empty. Type a value or remove the field.';
+    const withArgs = (args: string[]) => ({ s1: { ...(servers.s1 as MCPStdioConfig), args } });
+    const open = async (value: MCPServersMap) => {
+      const Stateful = () => {
+        const [current, setCurrent] = useState(value);
+        return <MCPServerSettings servers={current} onChange={setCurrent} />;
+      };
+      render(<Stateful />);
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: 'Local one' }));
+      return { user };
+    };
+
+    it('says so under a saved empty argument, and Check is off', async () => {
+      await open(withArgs(['', '@scope/pkg']));
+      const field = screen.getByLabelText('Argument 1');
+      expect(screen.getByText(empty)).toBeVisible();
+      expect(field).toHaveAttribute('aria-invalid', 'true');
+      expect(field).toHaveAccessibleDescription(expect.stringContaining(empty));
+      expect(screen.getByRole('button', { name: 'Check' })).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
+
+    it('does not flag a new field while you type in it, and flags it when you leave it empty', async () => {
+      const { user } = await open(withArgs(['-y']));
+      await user.click(screen.getByRole('button', { name: 'Add argument' }));
+      const field = screen.getByLabelText('Argument 2');
+      expect(field).toHaveFocus();
+      const second = 'Argument 2 is empty. Type a value or remove the field.';
+      // The line is there but hidden, so a blur does not move the buttons below it
+      expect(screen.getByText(second)).toHaveClass('invisible');
+      expect(field).not.toHaveAttribute('aria-invalid');
+      expect(field).not.toHaveAccessibleDescription(expect.stringContaining(second));
+      await user.tab();
+      expect(screen.getByText(second)).not.toHaveClass('invisible');
+      expect(field).toHaveAttribute('aria-invalid', 'true');
+      await user.type(field, 'pkg');
+      expect(screen.queryByText(second)).not.toBeInTheDocument();
+    });
+
+    it('clears when you remove the empty field', async () => {
+      const { user } = await open(withArgs(['', 'pkg']));
+      await user.click(screen.getByRole('button', { name: 'Remove argument 1' }));
+      expect(screen.queryByText(/is empty\./)).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Argument 1')).toHaveValue('pkg');
     });
   });
 

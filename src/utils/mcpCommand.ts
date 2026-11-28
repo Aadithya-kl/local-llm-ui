@@ -61,6 +61,17 @@ export function argumentError(n: number): string {
   return `Argument ${n} contains characters that the app does not allow`;
 }
 
+/** The 1-based number of the first argument that is empty or only spaces, or null */
+export function findEmptyArgument(args: readonly string[]): number | null {
+  const index = args.findIndex((arg) => arg.trim() === '');
+  return index === -1 ? null : index + 1;
+}
+
+/** An empty argument goes to the program as "", so `npx` runs a package with no name */
+export function emptyArgumentError(n: number): string {
+  return `Argument ${n} is empty. Type a value or remove the field.`;
+}
+
 /**
  * The tool name prefix of a server: lower case, each run of other characters than a to z and 0
  * to 9 becomes one `_`, no `_` at the ends. The chat names each tool `prefix__tool`
