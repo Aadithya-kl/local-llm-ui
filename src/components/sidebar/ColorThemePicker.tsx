@@ -40,7 +40,7 @@ export function ColorThemePicker({ value, visualMode, onChange }: ColorThemePick
             aria-label={theme.label}
             className={cn(
               'group overflow-hidden rounded-xl border bg-card text-left transition-[border-color,box-shadow] outline-none',
-              'hover:border-primary/50 focus-visible:ring-[3px] focus-visible:ring-ring/50',
+              'hover:border-primary/50 focus-visible:ring-[3px] focus-visible:ring-ring',
               selected
                 ? 'border-primary ring-1 ring-primary forced-colors:outline-2 forced-colors:outline-solid forced-colors:outline-[Highlight] forced-colors:-outline-offset-2'
                 : 'border-border'
